@@ -1,0 +1,88 @@
+import type {
+  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Options, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  RegionHit, RunnerState, Status,
+} from './types'
+
+/** The desktop shell writes a fresh token into the page on every launch; "dev" matches `app.py --serve`. */
+export const token = document.querySelector<HTMLMetaElement>('meta[name="app-token"]')?.content ?? 'dev'
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      signal,
+      headers: { 'X-App-Token': token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new ApiError(0, 'The app’s background service is not responding. Restart the app.')
+  }
+  if (!res.ok) {
+    const detail = await res.json().then((d) => d.detail, () => null)
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : `Request failed (${res.status})`)
+  }
+  return res.status === 204 ? (undefined as T) : res.json()
+}
+
+export interface RowsRequest {
+  filter: PlaceFilter
+  columns: string[]
+  order: string
+  desc: boolean
+}
+export interface NewJob {
+  villages: string[]
+  keywords: string[]
+  depth: string
+  find_emails: boolean
+  fetch_details: boolean
+}
+type Started = { id: number; outcome: 'running' | 'queued' }
+export type EnrichMode = 'details' | 'emails'
+export type ExportFormat = 'csv' | 'xlsx' | 'geojson'
+
+export const api = {
+  status: () => call<Status>('GET', '/status'),
+  stats: () => call<{ places: number }>('GET', '/stats'),
+  options: () => call<Options>('GET', '/options'),
+  connect: () => call<Pick<Status, 'phase' | 'error'>>('POST', '/connect'),
+  settings: (patch: Partial<AppSettings>) => call<AppSettings>('PATCH', '/settings', patch),
+  quit: () => call('POST', '/quit'),
+
+  regions: (parent: string) => call<Region[]>('GET', `/regions?parent=${encodeURIComponent(parent)}`),
+  searchRegions: (q: string, signal?: AbortSignal) =>
+    call<RegionHit[]>('GET', `/regions/search?q=${encodeURIComponent(q)}`, undefined, signal),
+  villages: (code: string) => call<string[]>('GET', `/regions/${code}/villages`),
+
+  jobs: () => call<Job[]>('GET', '/jobs'),
+  jobAreas: (id: number) => call<JobArea[]>('GET', `/jobs/${id}/areas`),
+  createJob: (job: NewJob) => call<Started>('POST', '/jobs', job),
+  resumeJob: (id: number) => call<{ outcome: Started['outcome'] }>('POST', `/jobs/${id}/resume`),
+  stopJob: () => call<RunnerState>('POST', '/jobs/stop'),
+  unqueueJob: (id: number) => call<RunnerState>('POST', `/jobs/${id}/unqueue`),
+  deleteJob: (id: number) => call('DELETE', `/jobs/${id}`),
+
+  places: (q: RowsRequest & { offset: number; limit: number }, signal?: AbortSignal) =>
+    call<{ rows: PlaceRow[]; more: boolean }>('POST', '/places/query', q, signal),
+  countPlaces: (f: PlaceFilter, signal?: AbortSignal) => call<{ count: number }>('POST', '/places/count', f, signal),
+  facets: (level: FacetLevel, filter: PlaceFilter, signal?: AbortSignal) =>
+    call<Facet[]>('POST', '/places/facets', { level, filter }, signal),
+  place: (key: string) => call<PlaceDetail>('GET', `/places/${encodeURIComponent(key)}`),
+  enrichCount: (mode: EnrichMode, filter: PlaceFilter) =>
+    call<{ count: number }>('POST', '/places/enrich/count', { mode, filter }),
+  enrich: (mode: EnrichMode, filter: PlaceFilter) => call<Started>('POST', '/places/enrich', { mode, filter }),
+
+  export: (q: RowsRequest & { format: ExportFormat }) => call<{ id: number | null }>('POST', '/export', q),
+  cancelExport: (id: ExportEvent['id']) => call('POST', `/export/${id}/cancel`),
+  revealExport: (id: ExportEvent['id']) => call('POST', `/export/${id}/reveal`),
+}

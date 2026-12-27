@@ -1,0 +1,195 @@
+export type Phase = 'starting' | 'ready' | 'db_error'
+export type JobMode = 'full_scan' | 'keyword' | 'details' | 'emails'
+export type JobStatus = 'pending' | 'running' | 'paused' | 'completed' | 'failed'
+export type AreaStatus = 'pending' | 'running' | 'saturated' | 'completed'
+export type Theme = 'light' | 'dark' | 'system'
+
+export interface RunnerState {
+  job_id: number | null
+  queue: number[]
+  stopping: boolean
+  speed: string
+}
+
+export interface TableLayout {
+  order: string[]
+  hidden: string[]
+  sizes: Record<string, number>
+}
+
+export interface AppSettings {
+  theme: Theme
+  speed: string
+  depth: string
+  find_emails: boolean
+  fetch_details: boolean
+  table: TableLayout | null
+}
+
+export interface Status {
+  phase: Phase
+  error: string | null
+  database: { host: string; port: string; name: string; user: string; env_file: string }
+  runner: RunnerState
+  settings: AppSettings
+  version: string
+}
+
+export type ColumnKind =
+  | 'text' | 'number' | 'rating' | 'coord' | 'date' | 'bool' | 'url' | 'hours' | 'attributes' | 'ratings' | 'topics'
+
+export interface ColumnInfo {
+  key: string
+  label: string
+  kind: ColumnKind
+  default: boolean
+  width: number
+}
+
+export interface Options {
+  columns: ColumnInfo[]
+  speeds: { name: string; rate: number }[]
+  depths: { name: string; max_queries: number }[]
+}
+
+export interface Region {
+  code: string
+  name: string
+  level: number
+  villages: number
+  scanned: number
+  places: number
+}
+
+export interface RegionHit extends Region {
+  path: string[]
+}
+
+export interface Job {
+  id: number
+  name: string
+  mode: JobMode
+  status: JobStatus
+  found: number
+  new: number
+  requests: number
+  queries_done: number
+  queries_total: number
+  villages_done: number
+  villages_total: number
+  created_at: string
+  updated_at: string
+  keywords: string[]
+  depth: string | null
+  location: string | null
+}
+
+export interface JobArea {
+  code: string
+  name: string
+  district: string
+  status: AreaStatus
+  queries: number
+  found: number
+}
+
+export interface Progress {
+  job_id: number
+  mode: 'sapu' | 'keyword' | 'detail' | 'email'
+  found: number
+  new: number
+  rate: number
+  requests: number
+  elapsed: number
+  areas_total?: number
+  areas_done?: number
+  current?: string
+  pending?: number
+  items_total?: number
+  items_done?: number
+  items_ok?: number
+}
+
+export interface QueryEvent {
+  code: string
+  village: string
+  keyword: string
+  pages: number
+  found: number
+  new: number
+  in_village: number
+  new_in_village: number
+  queries: number
+  village_total: number
+}
+
+export interface ExportEvent {
+  id: number
+  state: 'running' | 'done' | 'failed' | 'cancelled'
+  done: number
+  total: number
+  file: string
+  folder?: string
+  error?: string
+}
+
+export interface PlaceFilter {
+  search?: string
+  job_id?: number
+  province?: string
+  city?: string
+  district?: string
+  village?: string
+  category?: string
+  min_rating?: number
+  min_reviews?: number
+  has_phone?: boolean
+  has_email?: boolean
+  website?: 'yes' | 'no'
+  unclaimed?: boolean
+  hide_closed: boolean
+}
+
+export type FacetLevel = 'province' | 'city' | 'district' | 'village' | 'category'
+
+export interface Facet {
+  value: string
+  label: string
+  count: number
+}
+
+export type PlaceRow = { key: string } & Record<string, unknown>
+
+export interface PlaceDetail {
+  key: string
+  name: string
+  category: string | null
+  categories: string | null
+  address: string | null
+  phone: string | null
+  website: string | null
+  email: string | null
+  instagram: string | null
+  facebook: string | null
+  tiktok: string | null
+  whatsapp: string | null
+  rating: number | null
+  reviews: number | null
+  status: 'open' | 'permanently_closed' | 'temporarily_closed'
+  unclaimed: boolean | null
+  description: string | null
+  owner_description: string | null
+  owner: string | null
+  price: string | null
+  hours: Record<string, string> | null
+  attributes: Record<string, string[]> | null
+  rating_breakdown: number[] | null
+  review_topics: [string, number][] | null
+  reservation_link: string | null
+  order_link: string | null
+  maps_link: string
+  lat: number | null
+  lng: number | null
+  details_at: string | null
+  last_seen: string
+}

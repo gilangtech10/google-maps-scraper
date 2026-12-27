@@ -1,0 +1,49 @@
+/** Numbers follow Indonesian conventions (3.230 and 4,5); coordinates keep a dot so they paste into maps. */
+const LOCALE = 'id-ID'
+const int = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+const one = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const compactFmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+
+export const num = (n: number) => int.format(n)
+export const dec = (n: number) => one.format(n)
+export const compact = (n: number) => (n < 10_000 ? num(n) : compactFmt.format(n).replace('.', ','))
+export const plural = (n: number, word: string, many = `${word}s`) => `${num(n)} ${n === 1 ? word : many}`
+
+export function duration(seconds: number): string {
+  const s = Math.floor(seconds)
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
+}
+
+export function minutesRange(low: number, high: number): string {
+  const fmt = (m: number) =>
+    m < 1 ? 'under 1 min' : m < 90 ? `${int.format(m)} min` : m < 60 * 48 ? `${dec(m / 60)} hours` : `${dec(m / 1440)} days`
+  return fmt(low) === fmt(high) ? fmt(low) : `${fmt(low)} – ${fmt(high)}`
+}
+
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+export const dateTime = (iso: string) => `${day.format(new Date(iso))}, ${time.format(new Date(iso))}`
+
+export function relative(iso: string, now = Date.now()): string {
+  const s = (now - new Date(iso).getTime()) / 1000
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`
+  if (s < 7 * 86_400) return plural(Math.floor(s / 86_400), 'day') + ' ago'
+  return day.format(new Date(iso))
+}
+
+/** "https://www.example.com/a/" -> "example.com/a" */
+export const prettyUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
+
+/** Links from scraped data are untrusted: only plain web links may become clickable. */
+export const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)
+
+/** Everyday name of an official region, matching what the API uses in its lists. */
+export const regionLabel = (name: string) =>
+  name === 'Daerah Khusus Ibukota Jakarta' ? 'DKI Jakarta'
+    : name === 'Daerah Istimewa Yogyakarta' ? 'DI Yogyakarta'
+    : name.replace(/^(Kota|Kabupaten) Administrasi /, '').replace(/^Kabupaten /, 'Kab. ')

@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { applyPatch } from '@/store/filters'
+import { INITIAL, reduce } from '@/store/live'
+import { tally, tickOf } from '@/store/selection'
+import { contourPaths } from './contours'
+import { estimate, parseKeywords } from './estimate'
+import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl } from './format'
+
+describe('formatting', () => {
+  it('uses Indonesian separators', () => {
+    expect(num(1116066)).toBe('1.116.066')
+    expect(compact(9999)).toBe('9.999')
+    expect(compact(1116066)).toBe('1,1M')
+  })
+  it('describes time', () => {
+    expect([duration(59), duration(61), duration(3720)]).toEqual(['59s', '1m 01s', '1h 02m'])
+    expect(minutesRange(0.2, 0.5)).toBe('under 1 min')
+    expect(minutesRange(30, 120)).toBe('30 min – 2,0 hours')
+    expect(relative('2026-01-01T00:00:00Z', Date.parse('2026-01-02T01:00:00Z'))).toBe('1 day ago')
+  })
+  it('only links to the web', () => {
+    expect(safeUrl('javascript:alert(1)')).toBeUndefined()
+    expect(safeUrl('https://a.id')).toBe('https://a.id')
+    expect(prettyUrl('https://www.a.id/x/')).toBe('a.id/x')
+  })
+})
+
+describe('scan setup', () => {
+  it('splits and dedupes keywords', () => {
+    expect(parseKeywords(' Kafe, kafe;  toko   roti\n')).toEqual(['kafe', 'toko roti'])
+  })
+  it('estimates requests', () => {
+    expect(estimate(2, 0, 700, 6).requests).toEqual([160, 2380])
+    expect(estimate(2, 3, 700, 6).requests).toEqual([6, 15])
+  })
+  it('ticks parents from their villages', () => {
+    const counts = tally(['31.71.01.1001', '31.71.01.1002'])
+    expect(counts.get('31')).toBe(2)
+    expect(tickOf({ code: '31.71.01', villages: 2 }, counts)).toBe('all')
+    expect(tickOf({ code: '31.71', villages: 44 }, counts)).toBe('some')
+    expect(tickOf({ code: '32', villages: 5 }, counts)).toBe('none')
+  })
+})
+
+describe('filters', () => {
+  it('clears narrower regions and empty values', () => {
+    const f = applyPatch({ hide_closed: true, city: 'A', district: 'B', village: 'C', search: 'x' }, { city: 'Z', search: '' })
+    expect(f).toEqual({ hide_closed: true, city: 'Z' })
+  })
+  it('keeps hide_closed when it is off', () => {
+    expect(applyPatch({ hide_closed: true }, { hide_closed: false })).toEqual({ hide_closed: false })
+  })
+})
+
+describe('live events', () => {
+  it('starts clean for each job and keeps the finished one on screen', () => {
+    let s = reduce({ ...INITIAL, logs: ['old'], outcome: 'completed' }, { type: 'run_reset', data: { job_id: 7 } })
+    expect([s.jobId, s.logs, s.outcome]).toEqual([7, [], null])
+    s = reduce(s, { type: 'job_finished', data: { job_id: 7, status: 'paused' } })
+    s = reduce(s, { type: 'runner', data: { job_id: null, queue: [], stopping: false, speed: 'Fast' } })
+    expect([s.jobId, s.outcome]).toEqual([7, 'paused'])
+  })
+})
+
+describe('contours', () => {
+  it('is deterministic per seed', () => {
+    expect(contourPaths(3, 300, 100)).toEqual(contourPaths(3, 300, 100))
+    expect(contourPaths(3, 300, 100)).not.toEqual(contourPaths(4, 300, 100))
+    expect(contourPaths(3, 300, 100).join('')).not.toContain('NaN')
+  })
+})

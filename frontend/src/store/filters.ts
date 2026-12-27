@@ -1,0 +1,38 @@
+import { create } from 'zustand'
+import type { PlaceFilter } from '@/lib/types'
+
+export const EMPTY: PlaceFilter = { hide_closed: true }
+const LEVELS = ['province', 'city', 'district', 'village'] as const
+
+interface Filters {
+  filter: PlaceFilter
+  order: string
+  desc: boolean
+  selected: string | null
+  patch: (p: Partial<PlaceFilter>) => void
+  replace: (f: Partial<PlaceFilter>) => void
+  sort: (key: string) => void
+  select: (key: string | null) => void
+}
+
+/** Changing a region clears the narrower ones: a district only means something inside its city. */
+export function applyPatch(filter: PlaceFilter, patch: Partial<PlaceFilter>): PlaceFilter {
+  const next: PlaceFilter = { ...filter, ...patch }
+  const changed = LEVELS.findIndex((l) => l in patch)
+  if (changed >= 0) for (const l of LEVELS.slice(changed + 1)) if (!(l in patch)) delete next[l]
+  for (const k of Object.keys(next) as (keyof PlaceFilter)[]) {
+    if (k !== 'hide_closed' && (next[k] === undefined || next[k] === '' || next[k] === false || next[k] === 0)) delete next[k]
+  }
+  return next
+}
+
+export const useFilters = create<Filters>((set) => ({
+  filter: EMPTY,
+  order: 'first_seen',
+  desc: true,
+  selected: null,
+  patch: (p) => set((s) => ({ filter: applyPatch(s.filter, p), selected: null })),
+  replace: (f) => set({ filter: { ...EMPTY, ...f }, selected: null }),
+  sort: (key) => set((s) => (s.order === key ? { desc: !s.desc } : { order: key, desc: false })),
+  select: (selected) => set({ selected }),
+}))

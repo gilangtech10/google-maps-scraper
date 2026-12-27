@@ -1,0 +1,256 @@
+# Kategori awal mode "Sapu Bersih" - satu per baris, urutan = prioritas awal.
+# Istilah luas di atas (terukur paling banyak menemukan tempat baru per query).
+# Setelah dipakai, aplikasi mengurutkan ulang berdasarkan rata-rata tempat baru
+# yang benar-benar ditemukan, dan menambah kategori baru dari hasil (snowball).
+
+# --- istilah luas ---
+toko
+bisnis
+usaha
+tempat
+kantor
+perusahaan
+jasa
+warung
+toko kelontong
+restoran
+rumah makan
+kafe
+kedai kopi
+minimarket
+bengkel
+bank
+atm
+
+# --- makanan & minuman ---
+warung makan
+warteg
+bakso
+mie ayam
+nasi goreng
+sate
+ayam goreng
+seafood
+martabak
+toko roti
+toko kue
+katering
+jajanan
+es teh
+jus
+boba
+bakmi
+soto
+pecel lele
+nasi padang
+rumah makan padang
+angkringan
+food court
+depot air minum
+toko sembako
+pasar
+agen gas
+agen minyak
+
+# --- belanja ---
+toko pakaian
+butik
+distro
+toko sepatu
+toko tas
+toko emas
+toko perhiasan
+toko elektronik
+toko handphone
+servis handphone
+konter pulsa
+toko komputer
+servis laptop
+toko bangunan
+toko besi
+toko cat
+toko listrik
+toko keramik
+toko kaca
+toko alumunium
+toko furnitur
+toko kasur
+toko perabot
+toko plastik
+toko alat tulis
+fotokopi
+percetakan
+toko buku
+toko mainan
+toko olahraga
+toko sepeda
+toko kosmetik
+toko obat
+apotek
+toko herbal
+toko hewan
+toko bunga
+toko kain
+penjahit
+toko jam
+optik
+toko kacamata
+toko musik
+toko aksesoris
+toko oleh-oleh
+toko frozen food
+toko daging
+toko buah
+toko sayur
+supermarket
+grosir
+agen
+distributor
+toko online
+vape store
+toko rokok
+toko pertanian
+toko pancing
+
+# --- otomotif ---
+bengkel motor
+bengkel mobil
+cuci motor
+cuci mobil
+tambal ban
+toko ban
+toko oli
+sparepart motor
+sparepart mobil
+dealer motor
+dealer mobil
+showroom mobil
+rental mobil
+spbu
+parkir
+variasi mobil
+aki
+kunci duplikat
+
+# --- jasa ---
+laundry
+salon
+barbershop
+pangkas rambut
+spa
+pijat
+klinik kecantikan
+nail art
+studio foto
+tukang jahit
+jasa servis ac
+servis elektronik
+ekspedisi
+jasa pengiriman
+kurir
+travel
+agen perjalanan
+tiket
+notaris
+kantor hukum
+konsultan
+akuntan
+asuransi
+koperasi
+pegadaian
+money changer
+properti
+agen properti
+kontraktor
+arsitek
+interior
+event organizer
+wedding organizer
+sewa gedung
+sewa alat
+kos
+kost
+kontrakan
+apartemen
+hotel
+penginapan
+guest house
+coworking space
+advertising
+digital printing
+sablon
+konveksi
+jasa kebersihan
+sedot wc
+tukang kunci
+pest control
+penitipan anak
+daycare
+jasa pijat
+tattoo
+
+# --- kesehatan ---
+klinik
+puskesmas
+rumah sakit
+dokter
+dokter gigi
+klinik gigi
+bidan
+laboratorium klinik
+dokter hewan
+klinik hewan
+fisioterapi
+psikolog
+optik mata
+toko alat kesehatan
+
+# --- pendidikan ---
+sekolah
+tk
+paud
+sd
+smp
+sma
+smk
+madrasah
+pesantren
+kampus
+universitas
+bimbel
+kursus
+les bahasa inggris
+kursus mengemudi
+lembaga pelatihan
+
+# --- ibadah & publik ---
+masjid
+musala
+gereja
+pura
+vihara
+klenteng
+kantor kelurahan
+kantor kecamatan
+kantor polisi
+kantor pos
+pos ronda
+balai warga
+taman
+lapangan
+gor
+kolam renang
+gym
+fitness
+futsal
+badminton
+bioskop
+karaoke
+biliar
+tempat wisata
+museum
+perpustakaan
+pemakaman
+yayasan
+organisasi
+komunitas

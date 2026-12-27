@@ -1,0 +1,433 @@
+"""HTTP routes used by the interface. Everything here speaks English field names."""
+
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from .core import db, wilayah
+from .core.config import MAX_PAGES, SPEED_PROFILES
+from .core.engine import KETELITIAN
+from .exporter import FORMATS, XLSX_MAX_ROWS
+from .services import Services
+from .vocab import BY_KEY, COLUMNS, DB_TO_KEY, MODES, job_status, public_value, region_label
+
+router = APIRouter(prefix="/api")
+PAGE_MAX = 500
+MAX_VILLAGES = 20_000
+
+
+def services(request: Request) -> Services:
+    return request.app.state.services
+
+
+def ready(request: Request) -> Services:
+    s = services(request)
+    if s.phase != "ready":
+        raise HTTPException(503, "The database is not connected yet.")
+    return s
+
+
+# ---- filters ------------------------------------------------------------------
+class PlaceFilter(BaseModel):
+    search: str | None = None
+    job_id: int | None = None
+    province: str | None = None
+    city: str | None = None
+    district: str | None = None
+    village: str | None = None
+    category: str | None = None
+    min_rating: float | None = Field(None, ge=0, le=5)
+    min_reviews: int | None = Field(None, ge=0)
+    has_phone: bool = False
+    has_email: bool = False
+    website: Literal["yes", "no"] | None = None
+    unclaimed: bool = False
+    hide_closed: bool = True
+
+    def to_db(self) -> dict:
+        f = {"cari": (self.search or "").strip(), "job_id": self.job_id, "provinsi": self.province,
+             "kota": self.city, "kecamatan": self.district, "kelurahan": self.village, "kategori": self.category,
+             "rating_min": self.min_rating, "ulasan_min": self.min_reviews, "ada_telepon": self.has_phone,
+             "ada_email": self.has_email, "ada_website": self.website == "yes",
+             "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed}
+        return {**{k: v for k, v in f.items() if v}, "sembunyikan_tutup": self.hide_closed}
+
+
+# ---- app ----------------------------------------------------------------------
+@router.get("/status")
+def status(request: Request):
+    s = services(request)
+    return {"phase": s.phase, "error": s.db_error, "database": s.database_info(), "runner": s.runner.state(),
+            "settings": s.settings.all(), "version": request.app.version}
+
+
+@router.get("/stats")
+def stats(request: Request):
+    return {"places": ready(request).total_places()}
+
+
+@router.get("/options")
+def options():
+    return {
+        "columns": [{"key": c.key, "label": c.label, "kind": c.kind, "default": c.default, "width": c.width}
+                    for c in COLUMNS],
+        "speeds": [{"name": k, "rate": v} for k, v in SPEED_PROFILES.items()],
+        "depths": [{"name": k, "max_queries": v["max_queries"]} for k, v in KETELITIAN.items()],
+    }
+
+
+@router.post("/connect")
+def connect(request: Request):
+    s = services(request)
+    s.connect()
+    return {"phase": s.phase, "error": s.db_error}
+
+
+class SettingsPatch(BaseModel):
+    theme: Literal["light", "dark", "system"] | None = None
+    speed: str | None = None
+    depth: str | None = None
+    find_emails: bool | None = None
+    fetch_details: bool | None = None
+    table: dict | None = None
+
+
+@router.patch("/settings")
+def patch_settings(body: SettingsPatch, request: Request):
+    s = services(request)
+    if body.speed is not None and body.speed not in SPEED_PROFILES:
+        raise HTTPException(422, "Unknown speed")
+    if body.depth is not None and body.depth not in KETELITIAN:
+        raise HTTPException(422, "Unknown scan depth")
+    out = s.settings.update(body.model_dump(exclude_unset=True))
+    if body.speed is not None:
+        s.runner.set_speed(body.speed)
+    return out
+
+
+@router.post("/quit")
+def quit_app(request: Request):
+    handler = request.app.state.desktop.get("quit")
+    if handler is None:
+        raise HTTPException(409, "Not running as a desktop app")
+    handler()
+    return {"ok": True}
+
+
+# ---- regions ------------------------------------------------------------------
+def _region(code: str, rollup: dict) -> dict:
+    a = wilayah.get().by_kode[code]
+    villages, scanned, places = rollup.get(code, (0, 0, 0))
+    return {"code": code, "name": region_label(a.nama), "level": a.level, "villages": villages, "scanned": scanned,
+            "places": places}
+
+
+@router.get("/regions")
+def regions(request: Request, parent: str = ""):
+    rollup = ready(request).region_rollup()
+    return [_region(a.kode, rollup) for a in wilayah.get().anak(parent)]
+
+
+@router.get("/regions/search")
+def search_regions(request: Request, q: str, limit: int = 40):
+    """Regions whose name contains the text; best matches (prefix, larger area) first."""
+    s = ready(request)
+    needle = " ".join(q.lower().split())
+    if len(needle) < 2:
+        return []
+    W = wilayah.get()
+    hits = []
+    for a in W.by_kode.values():
+        name = region_label(a.nama).removeprefix("Kab. ").lower()
+        pos = name.find(needle)
+        if pos >= 0:
+            starts_word = pos == 0 or name[pos - 1] == " "
+            hits.append((name != needle, not starts_word, a.level, name, a.kode))
+    hits.sort()
+    rollup = s.region_rollup()
+    out = []
+    for *_, code in hits[:min(limit, 100)]:
+        path, parts = [], code.split(".")
+        for i in range(1, len(parts)):
+            path.append(region_label(W.by_kode[".".join(parts[:i])].nama))
+        out.append({**_region(code, rollup), "path": path})
+    return out
+
+
+@router.get("/regions/{code}/villages")
+def villages(code: str, request: Request):
+    """Codes of every village under a region (used when a whole region is ticked)."""
+    ready(request)
+    return [a.kode for a in wilayah.get().kelurahan_di(code)]
+
+
+# ---- jobs ---------------------------------------------------------------------
+def _job(j: dict) -> dict:
+    p = j["params"] or {}
+    return {"id": j["id"], "name": j["nama"], "mode": MODES.get(j["mode"], j["mode"]), "status": job_status(j["status"]),
+            "found": j["total_ditemukan"], "new": j["total_baru"], "requests": j["requests"],
+            "queries_done": j["task_selesai"], "queries_total": j["task_total"], "villages_done": j["area_selesai"],
+            "villages_total": j["area_total"], "created_at": j["dibuat_at"], "updated_at": j["diperbarui_at"],
+            "keywords": p.get("keywords", []), "depth": p.get("ketelitian"), "location": p.get("lokasi")}
+
+
+@router.get("/jobs")
+def jobs(request: Request):
+    with ready(request).pool.connection() as conn:
+        return [_job(j) for j in db.list_jobs(conn)]
+
+
+class NewJob(BaseModel):
+    villages: list[str] = Field(min_length=1, max_length=MAX_VILLAGES)
+    keywords: list[str] = Field(default=[], max_length=200)
+    depth: str = "Normal"
+    find_emails: bool = False
+    fetch_details: bool = False
+
+
+def _describe_location(codes: list[str]) -> str:
+    """'Cideng, Gambir, Jakarta Pusat' or '24 villages, Jakarta Pusat'."""
+    W = wilayah.get()
+    first = W.by_kode[codes[0]]
+    if len(codes) == 1:
+        return f"{first.nama}, {W.by_kode[first.parent].nama}, {region_label(first.kota)}"
+    parts = [f"{len(codes)} villages"]
+    if len({W.by_kode[c].parent for c in codes}) == 1:
+        parts.append(W.by_kode[first.parent].nama)
+    cities = {W.by_kode[c].kota for c in codes}
+    parts.append(region_label(first.kota) if len(cities) == 1 else f"{len(cities)} cities")
+    return ", ".join(parts)
+
+
+def clean_keywords(raw: list[str]) -> list[str]:
+    out = []
+    for k in raw:
+        k = " ".join(k.split()).lower()[:120]
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+@router.post("/jobs", status_code=201)
+def create_job(body: NewJob, request: Request):
+    s = ready(request)
+    W = wilayah.get()
+    codes = list(dict.fromkeys(body.villages))
+    unknown = [c for c in codes if c not in W.by_kode or W.by_kode[c].level != 3]
+    if unknown:
+        raise HTTPException(422, f"Unknown village code: {unknown[0]}")
+    if body.depth not in KETELITIAN:
+        raise HTTPException(422, "Unknown scan depth")
+    keywords = clean_keywords(body.keywords)
+    location = _describe_location(codes)
+    params = {"lokasi": location,
+              "lanjutan": ["email"] * body.find_emails + ["detail"] * body.fetch_details}
+    with s.pool.connection() as conn:
+        if keywords:
+            jid = db.create_job(conn, f"{', '.join(keywords)} @ {location}", "keyword",
+                                {**params, "keywords": keywords, "max_pages": MAX_PAGES}, codes)
+            db.add_tasks(conn, jid, [(c, k, 0) for c in codes for k in keywords])
+        else:
+            jid = db.create_job(conn, f"Full Scan @ {location}", "sapu", {**params, "ketelitian": body.depth}, codes)
+    return {"id": jid, "outcome": s.runner.run(jid)}
+
+
+def _existing_job(conn, job_id: int) -> dict:
+    job = db.get_job(conn, job_id)
+    if job is None:
+        raise HTTPException(404, "This job no longer exists.")
+    return job
+
+
+@router.get("/jobs/{job_id}/areas")
+def job_areas(job_id: int, request: Request):
+    W = wilayah.get()
+    with ready(request).pool.connection() as conn:
+        _existing_job(conn, job_id)
+        rows = conn.execute("SELECT kode_kelurahan, status, queries, ditemukan_di_area FROM job_areas "
+                            "WHERE job_id = %s ORDER BY urutan", (job_id,)).fetchall()
+    return [{"code": c, "name": W.by_kode[c].nama, "district": W.by_kode[W.by_kode[c].parent].nama,
+             "status": job_status(st), "queries": q, "found": n} for c, st, q, n in rows if c in W.by_kode]
+
+
+@router.post("/jobs/{job_id}/resume")
+def resume_job(job_id: int, request: Request):
+    s = ready(request)
+    with s.pool.connection() as conn:
+        if _existing_job(conn, job_id)["status"] == "selesai":
+            raise HTTPException(409, "This job is already completed.")
+    return {"outcome": s.runner.run(job_id)}
+
+
+@router.post("/jobs/stop")
+def stop_job(request: Request):
+    services(request).runner.stop()
+    return services(request).runner.state()
+
+
+@router.post("/jobs/{job_id}/unqueue")
+def unqueue_job(job_id: int, request: Request):
+    services(request).runner.unqueue(job_id)
+    return services(request).runner.state()
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+def delete_job(job_id: int, request: Request):
+    s = ready(request)
+    if s.runner.state()["job_id"] == job_id:
+        raise HTTPException(409, "Stop this job before deleting it.")
+    s.runner.unqueue(job_id)
+    with s.pool.connection() as conn:
+        db.delete_job(conn, job_id)
+    s.cache.clear()
+
+
+# ---- places -------------------------------------------------------------------
+class PlaceQuery(BaseModel):
+    filter: PlaceFilter = PlaceFilter()
+    columns: list[str] = []
+    order: str = "first_seen"
+    desc: bool = True
+    offset: int = Field(0, ge=0)
+    limit: int = Field(200, ge=1, le=PAGE_MAX)
+
+
+def _column_keys(keys: list[str]) -> list[str]:
+    known = [k for k in dict.fromkeys(keys) if k in BY_KEY]
+    return known or [c.key for c in COLUMNS if c.default]
+
+
+def _order(key: str) -> str:
+    return BY_KEY[key].db if key in BY_KEY else "first_seen"
+
+
+@router.post("/places/query")
+def query_places(body: PlaceQuery, request: Request):
+    keys = _column_keys(body.columns)
+    with ready(request).pool.connection() as conn:
+        rows = db.fetch_places(conn, body.filter.to_db(), _order(body.order), body.desc, body.limit, body.offset,
+                               [BY_KEY[k].db for k in keys])
+    return {"rows": [{"key": r[0], **{k: public_value(BY_KEY[k].db, v) for k, v in zip(keys, r[1:])}} for r in rows],
+            "more": len(rows) == body.limit}
+
+
+@router.post("/places/count")
+def count_places(body: PlaceFilter, request: Request):
+    with ready(request).pool.connection() as conn:
+        return {"count": db.count_places(conn, body.to_db())}
+
+
+class FacetQuery(BaseModel):
+    filter: PlaceFilter = PlaceFilter()
+    level: Literal["province", "city", "district", "village", "category"]
+
+
+@router.post("/places/facets")
+def facets(body: FacetQuery, request: Request):
+    """Choices for one filter with their counts, given the wider filters above it."""
+    s, f = ready(request), body.filter
+    if body.level == "category":
+        g = PlaceFilter(job_id=f.job_id, province=f.province, city=f.city, district=f.district, village=f.village,
+                        hide_closed=f.hide_closed)
+        return [{"value": k, "label": k, "count": n} for k, n in s.category_counts(g.to_db())]
+    levels = ["province", "city", "district", "village"]
+    i = levels.index(body.level)
+    above = [(j, getattr(f, levels[j])) for j in range(i) if getattr(f, levels[j])]
+    counts: dict[str, int] = {}
+    for g in s.area_groups(f.job_id, f.hide_closed):
+        if g[i] is not None and all(g[j] == want for j, want in above):
+            counts[g[i]] = counts.get(g[i], 0) + g[4]
+    items = [{"value": v, "label": region_label(v), "count": n} for v, n in counts.items()]
+    return sorted(items, key=lambda x: x["label"].casefold())
+
+
+@router.get("/places/{key}")
+def place(key: str, request: Request):
+    cols = ", ".join(db.col_sql(c.db) for c in COLUMNS)
+    with ready(request).pool.connection() as conn:
+        cur = conn.execute(f"SELECT {cols} FROM places WHERE place_key = %s", (key,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(404, "This place is no longer in the database.")
+    out = {DB_TO_KEY[c.db]: public_value(c.db, v) for c, v in zip(COLUMNS, row)}
+    out["city"] = out["city"] and region_label(out["city"])
+    return {"key": key, **out}
+
+
+class EnrichRequest(BaseModel):
+    mode: Literal["details", "emails"]
+    filter: PlaceFilter = PlaceFilter()
+
+
+ENRICH = {"details": ("detail", "Details", db.count_for_detail), "emails": ("email", "Emails & socials", db.count_for_email)}
+
+
+@router.post("/places/enrich/count")
+def enrich_count(body: EnrichRequest, request: Request):
+    with ready(request).pool.connection() as conn:
+        return {"count": ENRICH[body.mode][2](conn, body.filter.to_db())}
+
+
+@router.post("/places/enrich", status_code=201)
+def enrich(body: EnrichRequest, request: Request):
+    s = ready(request)
+    mode, label, count = ENRICH[body.mode]
+    f = body.filter
+    with s.pool.connection() as conn:
+        if count(conn, f.to_db()) == 0:
+            raise HTTPException(409, "Every place in this filter has already been processed.")
+        words = [f.search, f.category, f.village, f.district, f.city and region_label(f.city), f.province,
+                 f.job_id and f"job #{f.job_id}"]
+        jid = db.create_job(conn, f"{label}: {', '.join(str(w) for w in words if w) or 'all places'}", mode,
+                            {"filter": f.to_db()})
+    return {"id": jid, "outcome": s.runner.run(jid)}
+
+
+# ---- export -------------------------------------------------------------------
+class ExportRequest(BaseModel):
+    format: Literal["csv", "xlsx", "geojson"]
+    filter: PlaceFilter = PlaceFilter()
+    columns: list[str] = []
+    order: str = "name"
+    desc: bool = False
+
+
+@router.post("/export")
+def export(body: ExportRequest, request: Request):
+    s = ready(request)
+    f = body.filter.to_db()
+    with s.pool.connection() as conn:
+        total = db.count_places(conn, f)
+    if total == 0:
+        raise HTTPException(409, "No places match this filter.")
+    if body.format == "xlsx" and total > XLSX_MAX_ROWS:
+        raise HTTPException(409, "Excel files hold at most 1,048,575 places. Narrow the filter or export to CSV.")
+    # the destination always comes from the system's own Save dialog, never from the page
+    path = request.app.state.desktop["save_dialog"](f"places_{datetime.now():%Y%m%d_%H%M}.{body.format}",
+                                                    FORMATS[body.format])
+    if path is None:
+        return {"id": None}
+    path = Path(path)
+    if path.suffix.lower() != f".{body.format}":
+        path = path.with_name(f"{path.name}.{body.format}")
+    return {"id": s.exporter.start(path, body.format, f, _column_keys(body.columns), _order(body.order), body.desc,
+                                   total)}
+
+
+@router.post("/export/{export_id}/cancel")
+def cancel_export(export_id: int, request: Request):
+    services(request).exporter.cancel(export_id)
+    return {"ok": True}
+
+
+@router.post("/export/{export_id}/reveal")
+def reveal_export(export_id: int, request: Request):
+    path = services(request).exporter.finished.get(export_id)
+    if path is None or not path.exists():
+        raise HTTPException(404, "The file was moved or deleted.")
+    subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S603 - path chosen by the user in the Save dialog
+    return {"ok": True}
