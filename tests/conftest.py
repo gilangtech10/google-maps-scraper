@@ -41,7 +41,9 @@ def client(services):
     services.runner.stop()
     assert services.runner.wait_idle(10)
     with services.pool.connection() as conn:
-        conn.execute("TRUNCATE places, jobs CASCADE")
+        # not TRUNCATE: its exclusive lock can deadlock with the start-up cache warm-up
+        conn.execute("DELETE FROM places")
+        conn.execute("DELETE FROM jobs")
     services.cache.clear()
     app = create_app(services, token=TOKEN, autoconnect=False)
     # no `with`: the lifespan would close the shared services after the first test

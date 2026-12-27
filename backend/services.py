@@ -24,6 +24,7 @@ class TimedCache:
         self._lock = threading.Lock()
         self._data: dict = {}
         self._building: dict = {}
+        self._generation = 0
 
     def get(self, key, build):
         while True:
@@ -34,12 +35,14 @@ class TimedCache:
                 event = self._building.get(key)
                 if event is None:
                     self._building[key] = threading.Event()
+                    generation = self._generation
                     break
             event.wait(30)  # someone else is already computing it: share their result
         try:
             value = build()
             with self._lock:
-                self._data[key] = (time.monotonic(), value)
+                if generation == self._generation:  # else the data changed while we were counting
+                    self._data[key] = (time.monotonic(), value)
                 if len(self._data) > 64:
                     self._data.pop(min(self._data, key=lambda k: self._data[k][0]))
             return value
@@ -49,6 +52,7 @@ class TimedCache:
 
     def clear(self) -> None:
         with self._lock:
+            self._generation += 1
             self._data.clear()
 
 
