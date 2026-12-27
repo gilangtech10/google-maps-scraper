@@ -1,5 +1,7 @@
 # Google Maps Scraper
 
+[![CI](https://github.com/gilangtech10/google-maps-scraper/actions/workflows/ci.yml/badge.svg)](https://github.com/gilangtech10/google-maps-scraper/actions/workflows/ci.yml)
+
 A Windows desktop app that collects business data from Google Maps village by village, covering all
 91,162 official regions of Indonesia, and stores it in PostgreSQL.
 
