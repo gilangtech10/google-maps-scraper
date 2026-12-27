@@ -2,6 +2,7 @@
 
     python app.py           open the desktop window
     python app.py --serve   API only on port 8765, for `npm run dev` in frontend/
+    add --demo to either    start with invented data in a database of its own
 """
 
 import ctypes
@@ -16,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 TITLE = "Google Maps Scraper"
+DEMO = "--demo" in sys.argv
 SPLASH = """<!doctype html><meta name="color-scheme" content="light dark">
 <style>
   body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;
@@ -30,7 +32,8 @@ def serve_dev() -> None:
     import uvicorn
 
     from backend.server import create_app
-    uvicorn.run(create_app(token="dev"), host="127.0.0.1", port=8765, log_level="warning")
+    from backend.services import Services
+    uvicorn.run(create_app(Services(demo_mode=DEMO), token="dev"), host="127.0.0.1", port=8765, log_level="warning")
 
 
 def already_running() -> bool:
@@ -74,7 +77,7 @@ class Desktop:
         from backend.server import create_app
         from backend.services import Services
 
-        self.services = Services()
+        self.services = Services(demo_mode=DEMO)
         app = create_app(self.services)
         app.state.desktop.update(quit=self.quit, save_dialog=self.save_dialog)
         sock = socket.socket()

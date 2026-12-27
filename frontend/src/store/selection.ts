@@ -26,10 +26,13 @@ interface Selection {
   path: string[] // open province, city, district
   mode: 'full_scan' | 'keyword'
   keywords: string
+  view: 'list' | 'map'
+  focus: string | null // region the map should move to
   add: (codes: string[]) => void
   removeUnder: (code: string) => void
   clear: () => void
-  open: (path: string[]) => void
+  open: (path: string[], focus?: string) => void
+  setView: (view: Selection['view']) => void
   setMode: (mode: Selection['mode']) => void
   setKeywords: (text: string) => void
 }
@@ -42,11 +45,14 @@ export const useSelection = create<Selection>((set) => ({
   path: ['31', '31.71'],
   mode: 'full_scan',
   keywords: '',
+  view: 'list',
+  focus: null,
   add: (codes) => set((s) => withCodes(new Set([...s.codes, ...codes]))),
   removeUnder: (code) =>
     set((s) => withCodes(new Set([...s.codes].filter((c) => c !== code && !c.startsWith(`${code}.`))))),
   clear: () => set(withCodes(new Set())),
-  open: (path) => set({ path }),
+  open: (path, focus) => set(focus ? { path, focus } : { path }),
+  setView: (view) => set({ view }),
   setMode: (mode) => set({ mode }),
   setKeywords: (keywords) => set({ keywords }),
 }))

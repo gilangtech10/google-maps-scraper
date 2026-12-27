@@ -14,6 +14,7 @@ import { useEvents } from '@/hooks/use-events'
 import { api } from '@/lib/api'
 import { setTheme } from '@/lib/theme'
 import type { Status } from '@/lib/types'
+import { DashboardPage } from '@/pages/dashboard'
 import { JobsPage } from '@/pages/jobs'
 import { LivePage } from '@/pages/live'
 import { PlacesPage } from '@/pages/places'
@@ -44,12 +45,13 @@ function Shell() {
       <Sidebar onSearch={() => setSearching(true)} />
       <main className="flex min-w-0 flex-1 flex-col">
         <Routes>
+          <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/live" element={<LivePage />} />
           <Route path="/places" element={<PlacesPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/scan" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </main>
       <CommandMenu open={searching} onOpenChange={setSearching} />
@@ -77,7 +79,7 @@ function Splash({ status }: { status?: Status }) {
             <Button onClick={() => void api.connect().catch(showError('Could not connect'))}>Try again</Button>
           </>
         ) : (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />Opening your database…</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />{status?.demo ? 'Preparing demo data…' : 'Opening your database…'}</p>
         )}
       </div>
     </div>

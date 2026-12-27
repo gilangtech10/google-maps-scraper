@@ -63,12 +63,16 @@ class Engine:
     """Satu engine menjalankan satu job pada satu waktu, di thread latar."""
 
     def __init__(self, rate: float, workers: int = WORKERS, on_log=None, on_progress=None,
-                 on_finished=None, throttle: Throttle | None = None, on_query=None, on_area=None):
+                 on_finished=None, throttle: Throttle | None = None, on_query=None, on_area=None,
+                 client_factory=None):
         # throttle boleh dipakai bersama antar job supaya "ingatan" limit tidak hilang
         self.throttle = throttle or Throttle(rate)
         self.throttle.set_rate(rate)
         self.throttle.on_event = self._log
-        self.client = MapsClient(self.throttle)
+        # mode demo mengganti klien Google; klien itu membawa parser & crawler-nya sendiri
+        self.client = (client_factory or MapsClient)(self.throttle)
+        self._parse_place = getattr(self.client, "parse_place", None) or (lambda p: parser.parse_place(p))
+        self._parse_detail = getattr(self.client, "parse_detail", None) or (lambda p: parser.parse_detail(p))
         self.workers = workers
         self.on_log = on_log or (lambda m: None)
         self.on_progress = on_progress or (lambda d: None)
@@ -161,7 +165,7 @@ class Engine:
             pages += 1
             parsed = []
             for p in payloads:
-                rec = parser.parse_place(p)
+                rec = self._parse_place(p)
                 if rec is None:
                     continue
                 rec.update(W.resolve(rec.pop("_wil_seg"), rec["alamat"], rec.pop("_wil_kota"), hint_kec))
@@ -362,7 +366,10 @@ class Engine:
         self.on_query({"code": area.kode, "village": nama, "keyword": kw, "pages": pages,
                        "found": len(keys), "new": len(new_keys), "in_village": len(in_area),
                        "new_in_village": len(new_in_area), "queries": area.done,
-                       "village_total": len(area.known)})
+                       "village_total": len(area.known),
+                       "points": [[p["longitude"], p["latitude"]]
+                                  for p in {p["place_key"]: p for p in places}.values()
+                                  if p["place_key"] in new_in_area and p.get("latitude") is not None]})
 
         if job["mode"] == "sapu":
             conn.execute("INSERT INTO kategori_sapu (kategori, sumber, dipakai, total_baru) "
@@ -399,7 +406,7 @@ class Engine:
         p = self.client.detail(key, self.stop_event)
         if p is None:
             return None
-        rec = parser.parse_detail(p)
+        rec = self._parse_detail(p)
         if rec is None:
             return None
         W = wilayah.get()
@@ -425,7 +432,7 @@ class Engine:
         rows = db.places_for_email(conn, (job["params"] or {}).get("filter", {}))
         self._log(f"[email] {len(rows)} websites to crawl")
         sites = dict(rows)
-        crawler = enrich.SiteCrawler()
+        crawler = getattr(self.client, "crawler", None) or enrich.SiteCrawler()
         return self._run_items(conn, job, list(sites),
                                lambda key: crawler.crawl(sites[key], self.stop_event),
                                lambda c, key, found: db.update_contacts(c, key, found or {}),

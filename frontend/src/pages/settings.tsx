@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import { PageHeader } from '@/components/page'
 import { Separator } from '@/components/ui/separator'
+import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
+import { useSwitchDemo } from '@/hooks/use-demo'
 import { num } from '@/lib/format'
 import type { Theme } from '@/lib/types'
+import { useLive } from '@/store/live'
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -20,6 +23,8 @@ export function SettingsPage() {
   const options = useOptions()
   const stats = useStats()
   const save = useSaveSettings()
+  const switchDemo = useSwitchDemo()
+  const running = useLive((s) => s.runner.job_id !== null)
   if (!status) return null
   const { settings, database: d } = status
   return (
@@ -39,6 +44,15 @@ export function SettingsPage() {
             <ToggleGroup type="single" variant="outline" value={settings.speed} aria-label="Scan speed" onValueChange={(v) => v && save({ speed: v })}>
               {options.data?.speeds.map((s) => <ToggleGroupItem key={s.name} value={s.name}>{s.name} ({num(s.rate)}/s)</ToggleGroupItem>)}
             </ToggleGroup>
+          </Row>
+          <Separator />
+          <Row title="Street map" hint="Draws streets and names from OpenFreeMap, which sees which area you look at. Without it, maps show region outlines only.">
+            <Switch aria-label="Street map" checked={settings.street_map} onCheckedChange={(on) => save({ street_map: on })} />
+          </Row>
+          <Separator />
+          <Row title="Demo mode" hint={running ? 'Stop the running job to switch.'
+            : 'Try everything with invented places in a separate database. Your own data stays untouched.'}>
+            <Switch aria-label="Demo mode" checked={status.demo} disabled={running || switchDemo.isPending} onCheckedChange={(on) => switchDemo.mutate(on)} />
           </Row>
           <Separator />
           <Row title="Database" hint={stats.data ? `${num(stats.data.places)} places stored on this computer` : undefined}>

@@ -22,6 +22,7 @@ class Runner:
         self.queue: list[int] = []
         self.on_data_changed = on_data_changed
         self._engine_factory = engine_factory
+        self.client_factory = None      # demo mode puts its stand-in for Google here
         self._engine: Engine | None = None
         self._current: int | None = None
         self._stopping = False
@@ -69,7 +70,7 @@ class Runner:
             on_progress=self._on_progress,
             on_query=lambda d: self.hub.publish("query", d),
             on_area=lambda d: self.hub.publish("area", {**d, "job_id": job_id, "status": job_status(d["status"])}),
-            on_finished=self._on_finished)
+            on_finished=self._on_finished, client_factory=self.client_factory)
         self._engine, self._current, self._stopping = engine, job_id, False
         self._idle.clear()
         engine.start(job_id)

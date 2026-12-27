@@ -42,12 +42,21 @@ def load_env(path: Path = ENV_FILE) -> None:
             os.environ[key] = value.strip().strip('"').strip("'")
 
 
+_demo = False
+
+
+def use_demo(on: bool) -> None:
+    """Mode demo memakai database tersendiri, jadi data asli tidak pernah tersentuh."""
+    global _demo
+    _demo = on
+
+
 def db_params() -> dict:
     load_env()
     return {
         "host": os.environ.get("PGHOST", "localhost"),
         "port": os.environ.get("PGPORT", "5432"),
-        "dbname": os.environ.get("PGDATABASE", "google_maps_scraper"),
+        "dbname": os.environ.get("PGDATABASE", "google_maps_scraper") + ("_demo" if _demo else ""),
         "user": os.environ.get("PGUSER", "postgres"),
         "password": os.environ.get("PGPASSWORD", ""),
     }

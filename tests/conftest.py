@@ -33,7 +33,8 @@ def services():
     assert s.connect(), s.db_error          # also proves the database is created on first launch
     yield s
     s.close()
-    admin(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)')
+    for name in (TEST_DB, f"{TEST_DB}_demo"):
+        admin(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 @pytest.fixture

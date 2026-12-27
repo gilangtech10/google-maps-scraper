@@ -13,27 +13,27 @@ const LOOK: Record<AreaStatus, { label: string; tile: string; swatch: string }> 
   completed: { label: 'Done', tile: 'border-success/40 bg-success/15', swatch: 'bg-success' },
 }
 
+export function VillageLegend() {
+  return (
+    <div className="ml-auto flex gap-4 text-xs text-muted-foreground">
+      {(['pending', 'running', 'completed'] as const).map((s) => (
+        <span key={s} className="flex items-center gap-1.5"><span className={cn('size-2.5 rounded-xs', LOOK[s].swatch)} />{LOOK[s].label}</span>
+      ))}
+    </div>
+  )
+}
+
 export function VillageGrid({ areas }: { areas: JobArea[] | undefined }) {
   const compactView = (areas?.length ?? 0) > COMPACT_FROM
   return (
-    <section aria-label="Villages" className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-4 border-b px-5 text-sm">
-        <h3 className="font-medium">Villages</h3>
-        <div className="ml-auto flex gap-4 text-xs text-muted-foreground">
-          {(['pending', 'running', 'completed'] as const).map((s) => (
-            <span key={s} className="flex items-center gap-1.5"><span className={cn('size-2.5 rounded-xs', LOOK[s].swatch)} />{LOOK[s].label}</span>
-          ))}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
-        {!areas ? <Skeleton className="h-32" /> : (
-          <ul className={cn('grid', compactView
-            ? 'grid-cols-[repeat(auto-fill,minmax(1.1rem,1fr))] gap-1' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2')}>
-            {areas.map((a) => <Tile key={a.code} area={a} small={compactView} />)}
-          </ul>
-        )}
-      </div>
-    </section>
+    <div className="h-full overflow-y-auto p-5">
+      {!areas ? <Skeleton className="h-32" /> : (
+        <ul aria-label="Villages" className={cn('grid', compactView
+          ? 'grid-cols-[repeat(auto-fill,minmax(1.1rem,1fr))] gap-1' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2')}>
+          {areas.map((a) => <Tile key={a.code} area={a} small={compactView} />)}
+        </ul>
+      )}
+    </div>
   )
 }
 

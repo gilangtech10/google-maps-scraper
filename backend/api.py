@@ -1,18 +1,22 @@
 """HTTP routes used by the interface. Everything here speaks English field names."""
 
+import json
+import struct
 import subprocess
+from array import array
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from . import shapes
 from .core import db, wilayah
 from .core.config import MAX_PAGES, SPEED_PROFILES
 from .core.engine import KETELITIAN
 from .exporter import FORMATS, XLSX_MAX_ROWS
-from .services import Services
+from .services import Busy, Services
 from .vocab import BY_KEY, COLUMNS, DB_TO_KEY, MODES, job_status, public_value, region_label
 
 router = APIRouter(prefix="/api")
@@ -62,7 +66,7 @@ class PlaceFilter(BaseModel):
 def status(request: Request):
     s = services(request)
     return {"phase": s.phase, "error": s.db_error, "database": s.database_info(), "runner": s.runner.state(),
-            "settings": s.settings.all(), "version": request.app.version}
+            "settings": s.settings.all(), "version": request.app.version, "demo": s.demo}
 
 
 @router.get("/stats")
@@ -87,12 +91,27 @@ def connect(request: Request):
     return {"phase": s.phase, "error": s.db_error}
 
 
+class DemoSwitch(BaseModel):
+    on: bool
+
+
+@router.post("/demo")
+def switch_demo(body: DemoSwitch, request: Request):
+    s = services(request)
+    try:
+        s.set_demo(body.on)
+    except Busy:
+        raise HTTPException(409, "Stop the running job or export first.") from None
+    return {"phase": s.phase, "demo": s.demo}
+
+
 class SettingsPatch(BaseModel):
     theme: Literal["light", "dark", "system"] | None = None
     speed: str | None = None
     depth: str | None = None
     find_emails: bool | None = None
     fetch_details: bool | None = None
+    street_map: bool | None = None
     table: dict | None = None
 
 
@@ -158,11 +177,52 @@ def search_regions(request: Request, q: str, limit: int = 40):
     return out
 
 
+def _shapes(rows: list[tuple[str, str]], rollup: dict) -> Response:
+    """Outlines are already JSON text, so they are pasted in rather than parsed and written again."""
+    parts = [f'{{"rings":{text},{json.dumps(_region(code, rollup), ensure_ascii=False)[1:]}' for code, text in rows]
+    return Response(f"[{','.join(parts)}]", media_type="application/json")
+
+
+@router.get("/regions/shapes")
+def region_shapes(request: Request, level: int = 1, box: str = "-180,-90,180,90", code: str | None = None):
+    """Outlines of the regions of one level around the box (west,south,east,north), or of a single region."""
+    if code is not None:
+        return _shapes(shapes.of([code]), ready(request).region_rollup())
+    try:
+        w, s, e, n = (float(v) for v in box.split(","))
+    except ValueError:
+        raise HTTPException(422, "box needs four numbers") from None
+    if level not in range(4) or (level == 3 and (e - w) * (n - s) > 4):
+        raise HTTPException(422, "Zoom in to load this level")
+    return _shapes(shapes.in_box(level, (w, s, e, n)), ready(request).region_rollup())
+
+
 @router.get("/regions/{code}/villages")
 def villages(code: str, request: Request):
     """Codes of every village under a region (used when a whole region is ticked)."""
     ready(request)
     return [a.kode for a in wilayah.get().kelurahan_di(code)]
+
+
+# ---- dashboard ----------------------------------------------------------------
+TOP = 8
+
+
+@router.get("/overview")
+def overview(request: Request):
+    s = ready(request)
+    rollup, W = s.region_rollup(), wilayah.get()
+    provinces = [rollup[a.kode] for a in W.anak("")]
+    cities: dict[tuple, int] = {}
+    for province, city, _district, _village, n in s.area_groups(None, True):
+        if city:
+            cities[(province, city)] = cities.get((province, city), 0) + n
+    best = sorted(cities.items(), key=lambda kv: -kv[1])[:TOP]
+    return {**s.overview(),
+            "villages": sum(p[0] for p in provinces), "scanned": sum(p[1] for p in provinces),
+            "cities_total": len(cities),
+            "categories": [{"name": k, "count": n} for k, n in s.category_counts({"sembunyikan_tutup": True})[:TOP]],
+            "cities": [{"province": p, "city": c, "label": region_label(c), "count": n} for (p, c), n in best]}
 
 
 # ---- jobs ---------------------------------------------------------------------
@@ -254,6 +314,15 @@ def job_areas(job_id: int, request: Request):
              "status": job_status(st), "queries": q, "found": n} for c, st, q, n in rows if c in W.by_kode]
 
 
+@router.get("/jobs/{job_id}/shapes")
+def job_shapes(job_id: int, request: Request):
+    s = ready(request)
+    with s.pool.connection() as conn:
+        _existing_job(conn, job_id)
+        codes = [r[0] for r in conn.execute("SELECT kode_kelurahan FROM job_areas WHERE job_id = %s", (job_id,))]
+    return _shapes(shapes.of(codes), s.region_rollup())
+
+
 @router.post("/jobs/{job_id}/resume")
 def resume_job(job_id: int, request: Request):
     s = ready(request)
@@ -319,6 +388,16 @@ def query_places(body: PlaceQuery, request: Request):
 def count_places(body: PlaceFilter, request: Request):
     with ready(request).pool.connection() as conn:
         return {"count": db.count_places(conn, body.to_db())}
+
+
+@router.post("/places/points")
+def place_points(body: PlaceFilter, request: Request):
+    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys."""
+    with ready(request).pool.connection() as conn:
+        coords, keys = db.map_points(conn, body.to_db())
+    swapped = array("i", coords)
+    swapped.byteswap()      # PostgreSQL writes big-endian, browsers read little-endian
+    return Response(struct.pack("<II", len(swapped) // 2, 0) + swapped.tobytes() + keys, media_type="application/octet-stream")
 
 
 class FacetQuery(BaseModel):

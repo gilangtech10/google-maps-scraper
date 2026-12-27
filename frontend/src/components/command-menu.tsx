@@ -70,7 +70,7 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                 <CommandItem key={r.code} value={`region-${r.code}`}
                   onSelect={run(() => {
                     const parts = r.code.split('.')
-                    useSelection.getState().open(parts.slice(0, 3).map((_, i) => parts.slice(0, i + 1).join('.')))
+                    useSelection.getState().open(parts.slice(0, 3).map((_, i) => parts.slice(0, i + 1).join('.')), r.code)
                     navigate('/scan')
                   })}>
                   <MapPinIcon />

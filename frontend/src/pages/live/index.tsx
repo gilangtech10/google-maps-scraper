@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ActivityIcon, PlayIcon, SquareIcon, TableIcon } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Contours } from '@/components/contours'
 import { PageHeader } from '@/components/page'
@@ -15,8 +15,10 @@ import type { Job, JobArea } from '@/lib/types'
 import { useFilters } from '@/store/filters'
 import { useLive } from '@/store/live'
 import { LogView } from './log-view'
-import { VillageGrid } from './village-grid'
+import { VillageGrid, VillageLegend } from './village-grid'
 import { YieldChart } from './yield-chart'
+
+const LiveMap = lazy(() => import('./live-map'))
 
 export function LivePage() {
   const jobId = useLive((s) => s.jobId)
@@ -125,7 +127,16 @@ function Run({ job }: { job: Job }) {
 
       {isSearch ? (
         <div className="flex min-h-0 flex-1">
-          <VillageGrid areas={areas.data} />
+          <Tabs defaultValue="map" className="flex min-w-0 flex-1 flex-col gap-0">
+            <div className="flex h-11 shrink-0 items-center border-b px-4">
+              <TabsList variant="line"><TabsTrigger value="map">Map</TabsTrigger><TabsTrigger value="villages">Villages</TabsTrigger></TabsList>
+              <VillageLegend />
+            </div>
+            <TabsContent value="map" className="flex min-h-0 flex-1">
+              <Suspense fallback={null}><LiveMap jobId={job.id} areas={areas.data} /></Suspense>
+            </TabsContent>
+            <TabsContent value="villages" className="min-h-0 flex-1"><VillageGrid areas={areas.data} /></TabsContent>
+          </Tabs>
           <Tabs defaultValue="queries" className="flex w-[25rem] shrink-0 flex-col gap-0 border-l">
             <div className="flex h-11 shrink-0 items-center border-b px-4">
               <TabsList variant="line"><TabsTrigger value="queries">Queries</TabsTrigger><TabsTrigger value="log">Log</TabsTrigger></TabsList>

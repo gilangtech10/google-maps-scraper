@@ -1,5 +1,6 @@
+import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
-  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Options, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
   RegionHit, RunnerState, Status,
 } from './types'
 
@@ -14,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function request(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   let res: Response
   try {
     res = await fetch(`/api${path}`, {
@@ -31,6 +32,11 @@ async function call<T>(method: string, path: string, body?: unknown, signal?: Ab
     const detail = await res.json().then((d) => d.detail, () => null)
     throw new ApiError(res.status, typeof detail === 'string' ? detail : `Request failed (${res.status})`)
   }
+  return res
+}
+
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await request(method, path, body, signal)
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
@@ -54,6 +60,8 @@ export type ExportFormat = 'csv' | 'xlsx' | 'geojson'
 export const api = {
   status: () => call<Status>('GET', '/status'),
   stats: () => call<{ places: number }>('GET', '/stats'),
+  overview: () => call<Overview>('GET', '/overview'),
+  demo: (on: boolean) => call<Pick<Status, 'phase' | 'demo'>>('POST', '/demo', { on }),
   options: () => call<Options>('GET', '/options'),
   connect: () => call<Pick<Status, 'phase' | 'error'>>('POST', '/connect'),
   settings: (patch: Partial<AppSettings>) => call<AppSettings>('PATCH', '/settings', patch),
@@ -64,8 +72,12 @@ export const api = {
     call<RegionHit[]>('GET', `/regions/search?q=${encodeURIComponent(q)}`, undefined, signal),
   villages: (code: string) => call<string[]>('GET', `/regions/${code}/villages`),
 
+  shapes: (q: { level: number; box?: Bounds } | { code: string }, signal?: AbortSignal) =>
+    call<Shape[]>('GET', 'code' in q ? `/regions/shapes?code=${q.code}` : `/regions/shapes?level=${q.level}${q.box ? `&box=${q.box}` : ''}`, undefined, signal),
+
   jobs: () => call<Job[]>('GET', '/jobs'),
   jobAreas: (id: number) => call<JobArea[]>('GET', `/jobs/${id}/areas`),
+  jobShapes: (id: number) => call<Shape[]>('GET', `/jobs/${id}/shapes`),
   createJob: (job: NewJob) => call<Started>('POST', '/jobs', job),
   resumeJob: (id: number) => call<{ outcome: Started['outcome'] }>('POST', `/jobs/${id}/resume`),
   stopJob: () => call<RunnerState>('POST', '/jobs/stop'),
@@ -75,6 +87,8 @@ export const api = {
   places: (q: RowsRequest & { offset: number; limit: number }, signal?: AbortSignal) =>
     call<{ rows: PlaceRow[]; more: boolean }>('POST', '/places/query', q, signal),
   countPlaces: (f: PlaceFilter, signal?: AbortSignal) => call<{ count: number }>('POST', '/places/count', f, signal),
+  points: async (f: PlaceFilter, signal?: AbortSignal) =>
+    decodePoints(await (await request('POST', '/places/points', f, signal)).arrayBuffer()),
   facets: (level: FacetLevel, filter: PlaceFilter, signal?: AbortSignal) =>
     call<Facet[]>('POST', '/places/facets', { level, filter }, signal),
   place: (key: string) => call<PlaceDetail>('GET', `/places/${encodeURIComponent(key)}`),

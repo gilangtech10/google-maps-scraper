@@ -7,8 +7,9 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
+from . import demo
 from .core import db, wilayah
-from .core.config import ENV_FILE, db_params
+from .core.config import ENV_FILE, db_params, use_demo
 from .exporter import Exporter
 from .hub import Hub
 from .runner import Runner
@@ -63,8 +64,12 @@ def _configure(conn: psycopg.Connection) -> None:
     conn.execute("SET work_mem = '64MB'")
 
 
+class Busy(Exception):
+    """Something is still running that must finish first."""
+
+
 class Services:
-    def __init__(self, settings: Settings | None = None):
+    def __init__(self, settings: Settings | None = None, demo_mode: bool = False):
         self.settings = settings or Settings()
         self.hub = Hub()
         self.cache = TimedCache()
@@ -74,6 +79,8 @@ class Services:
         self.db_error: str | None = None
         self.phase = "starting"     # starting | ready | db_error
         self._connect_lock = threading.Lock()
+        self._switch_lock = threading.Lock()
+        self._set_mode(demo_mode)
 
     # ---- start-up -----------------------------------------------------------
     def connect(self) -> bool:
@@ -87,6 +94,8 @@ class Services:
                 with db.connect() as conn:
                     db.ensure_schema(conn)
                     db.recover_running(conn)
+                    if self.demo:
+                        demo.prepare(conn)
                 wilayah.get()
                 self.pool = ConnectionPool(kwargs={**db_params(), "autocommit": True}, min_size=1, max_size=6,
                                            configure=_configure, open=True)
@@ -99,6 +108,29 @@ class Services:
             threading.Thread(target=self._warm_up, daemon=True).start()
             return True
 
+    def _set_mode(self, demo_mode: bool) -> None:
+        self.demo = demo_mode
+        use_demo(demo_mode)
+        self.runner.client_factory = demo.DemoClient if demo_mode else None
+
+    def set_demo(self, on: bool) -> None:
+        """Swap the whole app between the user's own database and the demo one."""
+        with self._switch_lock:
+            if on == self.demo:
+                return
+            if self.runner.busy or self.exporter.busy:
+                raise Busy
+            with self._connect_lock:
+                self._phase("starting")
+                pool, self.pool = self.pool, None
+                if pool is not None:
+                    pool.close()
+                self._set_mode(on)
+                self.runner.queue.clear()
+                self.hub.reset_run()
+                self.cache.clear()
+            self.connect()
+
     def _warm_up(self) -> None:
         """Compute the slow aggregates (seconds on a million places) before a page asks for them."""
         try:
@@ -106,6 +138,7 @@ class Services:
             self.total_places()
             self.area_groups(None, True)
             self.category_counts({"sembunyikan_tutup": True})
+            self.overview()
         except Exception:  # noqa: BLE001 - only a head start; the real request reports its own errors
             pass
 
@@ -173,6 +206,12 @@ class Services:
                     code = code.rpartition(".")[0]
             return {k: tuple(v) for k, v in out.items()}
         return self.cache.get("rollup", build)
+
+    def overview(self) -> dict:
+        def build():
+            with self.pool.connection() as conn:
+                return db.overview(conn)
+        return self.cache.get("overview", build)
 
     def area_groups(self, job_id: int | None, hide_closed: bool) -> list[tuple]:
         def build():

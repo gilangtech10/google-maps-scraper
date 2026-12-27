@@ -1,19 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { CheckCheckIcon, ChevronRightIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { showError } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { compact, num, plural } from '@/lib/format'
 import type { Region } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { tickOf, useSelection } from '@/store/selection'
+import { useToggleRegion } from './use-toggle-region'
 
 const TITLES = ['Province', 'City or regency', 'District', 'Village']
-const MAX_VILLAGES = 20_000
 
 /** Four side-by-side lists. Tick any level to take everything beneath it. */
 export function RegionBrowser() {
@@ -56,8 +54,8 @@ function Column({ title, level, parent }: { title: string; level: number; parent
 }
 
 function Row({ region: r }: { region: Region }) {
-  const client = useQueryClient()
   const tick = useSelection((s) => tickOf(r, s.counts))
+  const toggleRegion = useToggleRegion()
   const open = useSelection((s) => s.path[r.level] === r.code)
   const [busy, setBusy] = useState(false)
   const ref = useRef<HTMLLIElement>(null)
@@ -68,24 +66,9 @@ function Row({ region: r }: { region: Region }) {
   }, [open])
 
   const toggle = async () => {
-    const { add, removeUnder, codes } = useSelection.getState()
-    if (tick === 'all') return removeUnder(r.code)
-    if (codes.size + r.villages > MAX_VILLAGES) {
-      toast.error(`${r.name} has ${plural(r.villages, 'village')}`, {
-        description: `One job covers at most ${num(MAX_VILLAGES)} villages. Pick smaller regions and queue several jobs.`,
-      })
-      return
-    }
     setBusy(true)
-    try {
-      add(isVillage ? [r.code] : await client.fetchQuery({
-        queryKey: ['region-villages', r.code], queryFn: () => api.villages(r.code), staleTime: Infinity,
-      }))
-    } catch (e) {
-      showError('Could not select this region')(e as Error)
-    } finally {
-      setBusy(false)
-    }
+    await toggleRegion(r)
+    setBusy(false)
   }
   const drill = () => {
     const parts = r.code.split('.')

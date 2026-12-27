@@ -8,33 +8,33 @@ A Windows desktop app that collects business data from Google Maps village by vi
 > Independent project, not affiliated with or endorsed by Google. Automated collection may be restricted
 > by Google's terms of service, and business contacts can be personal data. Use it responsibly.
 
-![Live view of a running scan](docs/live.png)
+![A scan running: villages fill in on the map as places are found](docs/live.gif)
 
-<sub>All screenshots show invented demo data.</sub>
+<sub>All pictures show the built-in demo mode. Every business in them is invented.</sub>
 
 ## What it does
 
-- **New scan**: tick a province, city, district or single village, then run a *Full Scan* (every kind of
-  place) or search for your own keywords.
-- **Live**: watch each village fill in, with the yield of every query and a full log.
-- **Places**: filter, sort and browse a million rows, then export to Excel, CSV or GeoJSON.
+- **Dashboard**: what has been collected, where, and how reachable those businesses are. Every number and
+  bar opens the matching places.
+- **New scan**: pick provinces, cities, districts or single villages from a list or by clicking the map, then
+  run a *Full Scan* (every kind of place) or search for your own keywords.
+- **Live**: watch places drop onto the map as they are found, with the yield of every query and a full log.
+- **Places**: filter a million places as a table or on the map, then export to Excel, CSV or GeoJSON.
 - **Enrich**: find emails and social accounts on each website, or fetch opening hours, prices and ratings.
 - **Jobs**: stop at any time and resume where you left off. Jobs queue up behind each other.
+- **Demo mode**: one switch fills a separate database with invented places and lets you run real-looking scans
+  without contacting Google.
 - **Ctrl K** jumps to any page or region.
 
-| Pick regions | Browse results |
+| | |
 |---|---|
-| ![Region browser](docs/scan.png) | ![Places table with detail panel](docs/places.png) |
-
-<details><summary>Light theme</summary>
-
-![Places in the light theme](docs/places-light.png)
-</details>
+| ![Dashboard](docs/dashboard.png) | ![Picking villages on the map](docs/scan.png) |
+| ![Places as a table, with the detail panel](docs/places.png) | ![Places on the map, light theme](docs/places-map-light.png) |
 
 ## Built with
 
-React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, Table and Virtual, Zustand, FastAPI,
-WebSocket, PostgreSQL and pywebview (WebView2).
+React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, Table and Virtual, Zustand, MapLibre GL with a
+custom WebGL layer, FastAPI, WebSocket, PostgreSQL and pywebview (WebView2).
 
 ## Run it
 
@@ -44,13 +44,8 @@ PostgreSQL 18.
 1. Run `setup.bat` and fill in the PostgreSQL password in `.env`.
 2. Open `Google Maps Scraper.bat`. The database is created on first launch.
 
-To look around without scanning, fill a separate database with invented places:
-
-```bat
-set PGDATABASE=google_maps_scraper_demo
-.venv\Scripts\python scripts\seed_demo_db.py
-.venv\Scripts\python app.py
-```
+To look around without scanning, press **Try the demo** on the empty dashboard, or switch on demo mode in
+Settings. `python app.py --demo` starts in it directly.
 
 ## How it works
 
@@ -63,7 +58,12 @@ React UI  <-- HTTP + WebSocket -->  FastAPI  -->  Runner  -->  Engine (8 workers
 - **Full Scan** starts from about 240 categories, orders them by past yield, adds categories it discovers,
   and stops when recent queries no longer find anything new.
 - **Throttling** is shared by all workers. On a rate limit it halves the speed, pauses, and recovers slowly.
+- **Maps** draw every place from a single GPU buffer in a small WebGL layer. Positions are kept relative to the
+  centre of the screen, so dots stay steady at street level. The outlines of 83,194 villages ship with the app
+  in a 29 MB file, which keeps region picking working offline.
 - **Local only**: the server listens on 127.0.0.1, checks the host, and needs a token created at each launch.
+  Besides Google and the websites you choose to visit, the app only contacts OpenFreeMap for street tiles, and
+  that can be turned off.
 - Every query's state lives in the database, so a crash loses nothing.
 
 | Path | Contents |
@@ -72,24 +72,26 @@ React UI  <-- HTTP + WebSocket -->  FastAPI  -->  Runner  -->  Engine (8 workers
 | `backend/` | API, job runner, exporter |
 | `backend/core/` | Google client, parser, scan engine, schema |
 | `frontend/src/` | React interface |
-| `scripts/` | Sample data and app icon |
+| `data/` | Official regions and their outlines ([sources](data/SOURCES.md)) |
+| `scripts/` | Builds the region outlines, sample data and the app icon |
 
 ## Performance
 
-Measured on a database of 1.1 million places, on a desktop PC:
+Measured on a database of 1.1 million places, on one Windows 11 PC:
 
 | Query | Time |
 |---|---|
 | Newest 200 places | 4 ms |
 | Has a phone, no website, rated 4+, 20+ reviews | 43 ms |
 | Text search across name, address and category | 117 ms |
+| All 1.1 million places onto the map | 2.4 s, then 60 frames per second on Intel UHD graphics |
 
 Only the rows on screen exist in the page, so scrolling stays smooth at any size.
 
 ## Roadmap
 
 - [x] Desktop app, scan engine, live view, places, jobs, export
-- [ ] Dashboard, interactive map and built-in demo mode
+- [x] Dashboard, interactive map and built-in demo mode
 - [ ] Lead finder and a small CRM
 - [ ] Market analysis, scheduled scans and optional AI search
 - [ ] One-click installer
@@ -98,11 +100,13 @@ Only the rows on screen exist in the page, so scrolling stays smooth at any size
 
 ```bash
 pip install -r requirements-dev.txt
-python app.py --serve            # API on :8765
+python app.py --serve            # API on :8765, add --demo for invented data
 cd frontend && npm run dev       # interface on :5173
 
 pytest && ruff check .           # uses its own throw-away database, never contacts Google
 cd frontend && npx vitest run && npx tsc -b
 ```
 
-Region data: Kepmendagri 300.2.2-2138/2025, via [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah).
+Region codes and outlines: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) and
+[wilayah_boundaries](https://github.com/cahyadsn/wilayah_boundaries). Street map: OpenFreeMap, OpenMapTiles and
+OpenStreetMap contributors.

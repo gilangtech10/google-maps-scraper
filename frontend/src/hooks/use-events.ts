@@ -2,8 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { onExport } from '@/components/export-toast'
 import { token } from '@/lib/api'
-import type { JobArea } from '@/lib/types'
-import { type LiveEvent, useLive } from '@/store/live'
+import type { JobArea, Status } from '@/lib/types'
+import { EMPTY, useFilters } from '@/store/filters'
+import { INITIAL, type LiveEvent, useLive } from '@/store/live'
+import { useSelection } from '@/store/selection'
 
 /** Keeps one socket open, retrying forever, and routes events to the store and the query cache. */
 export function useEvents() {
@@ -31,12 +33,22 @@ export function useEvents() {
         )
         return
       }
+      if (e.type === 'phase' && e.data.phase === 'ready') {
+        // a different database may be open now (demo mode): forget everything read from the last one
+        client.removeQueries({ predicate: (q) => !['status', 'options', 'province-outlines'].includes(q.queryKey[0] as string) })
+      }
+      if (e.type === 'phase' && e.data.phase === 'starting') {
+        client.setQueryData<Status>(['status'], (s) => s && { ...s, phase: 'starting' }) // back to the splash screen
+        useLive.setState({ ...INITIAL, connected: true })
+        useFilters.setState({ filter: EMPTY, selected: null })
+        useSelection.getState().clear()
+      }
       buffer.push(e)
       flush ??= window.setTimeout(drain, 120)
       if (e.type === 'phase' || e.type === 'snapshot') void client.invalidateQueries({ queryKey: ['status'] })
       if (e.type === 'runner') void client.invalidateQueries({ queryKey: ['jobs'] })
       if (e.type === 'job_finished') {
-        for (const key of ['jobs', 'regions', 'stats', 'places', 'place-count', 'facets', 'job-areas'])
+        for (const key of ['jobs', 'regions', 'region-shapes', 'stats', 'overview', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
           void client.invalidateQueries({ queryKey: [key] })
       }
     }

@@ -1,13 +1,16 @@
-import { ActivityIcon, HistoryIcon, MapPinnedIcon, SearchIcon, Settings2Icon, TableIcon } from 'lucide-react'
+import { ActivityIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, TableIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { Logo } from '@/components/logo'
+import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { useStats } from '@/hooks/queries'
+import { useStats, useStatus } from '@/hooks/queries'
+import { useSwitchDemo } from '@/hooks/use-demo'
 import { num } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/store/live'
 
 export const NAV = [
+  { to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboardIcon },
   { to: '/scan', label: 'New scan', Icon: MapPinnedIcon },
   { to: '/live', label: 'Live', Icon: ActivityIcon },
   { to: '/places', label: 'Places', Icon: TableIcon },
@@ -19,6 +22,8 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const running = useLive((s) => s.runner.job_id !== null)
   const queued = useLive((s) => s.runner.queue.length)
   const stats = useStats()
+  const demo = useStatus().data?.demo
+  const switchDemo = useSwitchDemo()
   return (
     <aside className="flex w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 items-center gap-2.5 px-4">
@@ -44,11 +49,18 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
           </NavLink>
         ))}
       </nav>
-      <div className="mt-auto flex flex-col px-5 py-4">
+      {demo && (
+        <div className="mx-3 mt-auto flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/10 p-3 text-xs">
+          <p><span className="font-semibold text-sidebar-accent-foreground">Demo mode.</span> Every place here is invented, and scans never contact Google.</p>
+          <Button size="xs" variant="outline" disabled={running || switchDemo.isPending} onClick={() => switchDemo.mutate(false)}
+            title={running ? 'Stop the running job first' : undefined}>Back to my data</Button>
+        </div>
+      )}
+      <div className={cn('flex flex-col px-5 py-4', !demo && 'mt-auto')}>
         <span className="text-lg font-semibold tracking-tight text-sidebar-accent-foreground tabular-nums">
           {stats.data ? num(stats.data.places) : '…'}
         </span>
-        <span className="text-xs">places collected</span>
+        <span className="text-xs">{demo ? 'demo places' : 'places collected'}</span>
       </div>
     </aside>
   )

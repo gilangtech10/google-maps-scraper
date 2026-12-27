@@ -143,3 +143,41 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* MapLibre's own controls, dressed like the rest of the app */
+.maplibregl-map.maplibregl-map {
+  font: inherit;
+  background: var(--background);
+}
+.maplibregl-map .maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.maplibregl-map .maplibregl-ctrl-group:not(:empty) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.maplibregl-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+.maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover {
+  background: var(--accent);
+}
+.dark .maplibregl-map .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.maplibregl-map .maplibregl-ctrl-scale {
+  background: transparent;
+  border-color: var(--muted-foreground);
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: color-mix(in oklch, var(--card) 75%, transparent);
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+}
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}

@@ -536,6 +536,42 @@ def places_for_email(conn, f: dict, limit: int = 100000) -> list[tuple[str, str]
     return conn.execute(f"SELECT place_key, website FROM places{w}{extra} LIMIT %s", p + [limit]).fetchall()
 
 
+def overview(conn, weeks: int = 12) -> dict:
+    """Angka ringkas untuk dashboard. Satu kali baca tabel: ±1,6 detik di 1,1 juta baris."""
+    names = ["places", "closed", "open", "phone", "website", "email", "social", "whatsapp", "unclaimed", "leads"]
+    rows = conn.execute("""
+        SELECT floor(rating * 2)::int, count(*), count(*) FILTER (WHERE status <> 'aktif'),
+               count(*) FILTER (WHERE a), count(telepon) FILTER (WHERE a), count(website) FILTER (WHERE a),
+               count(email) FILTER (WHERE a),
+               count(*) FILTER (WHERE a AND (instagram IS NOT NULL OR facebook IS NOT NULL OR tiktok IS NOT NULL)),
+               count(whatsapp) FILTER (WHERE a), count(*) FILTER (WHERE a AND belum_diklaim),
+               count(*) FILTER (WHERE a AND telepon IS NOT NULL AND website IS NULL AND rating >= 4 AND jumlah_ulasan >= 20)
+        FROM (SELECT *, status = 'aktif' AS a FROM places) p GROUP BY 1""").fetchall()
+    out = {name: sum(r[i + 1] for r in rows) for i, name in enumerate(names)}
+    per_star = {r[0]: r[3] for r in rows if r[0] is not None}
+    out["ratings"] = [{"from": i / 2, "count": per_star.get(i, 0)} for i in range(2, 11)]
+    out["weeks"] = [{"start": d, "count": n} for d, n in conn.execute("""
+        SELECT w::date, (SELECT count(*) FROM places WHERE first_seen >= w AND first_seen < w + interval '7 days')
+        FROM generate_series(date_trunc('week', now()) - make_interval(weeks => %s), now(), interval '7 days') w
+        ORDER BY w""", (weeks - 1,))]
+    return out
+
+
+def map_points(conn, f: dict) -> tuple[bytes, bytes]:
+    """(koordinat, kunci) semua tempat yang cocok, dirangkai di PostgreSQL: 1,1 juta titik ±3 detik.
+
+    Koordinat = int4 big-endian (bujur, lintang) x 1.000.000; kunci = dua bilangan 64-bit
+    dari place_key "0x...:0x...".
+    """
+    w, p = build_filter(f)
+    key = "decode(" + " || ".join(f"lpad(substr(split_part(place_key, ':', {i}), 3), 16, '0')" for i in (1, 2)) + ", 'hex')"
+    row = conn.execute(f"""
+        SELECT string_agg(int4send((longitude * 1e6)::int) || int4send((latitude * 1e6)::int), ''::bytea),
+               string_agg({key}, ''::bytea)
+        FROM places{w}{' AND' if w else ' WHERE'} latitude IS NOT NULL AND longitude IS NOT NULL""", p).fetchone()
+    return bytes(row[0] or b""), bytes(row[1] or b"")
+
+
 def analyze(conn) -> None:
     """Perbarui statistik planner setelah banyak baris masuk (cepat, detik-an)."""
     conn.execute("ANALYZE places")

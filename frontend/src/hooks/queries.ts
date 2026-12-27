@@ -11,11 +11,12 @@ export const useStatus = () =>
     refetchInterval: (q) => (q.state.data?.phase === 'ready' ? false : 1000),
   })
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: api.stats })
+export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: api.overview })
 export const useOptions = () => useQuery({ queryKey: ['options'], queryFn: api.options, staleTime: Infinity })
 export const useJobs = () => useQuery({ queryKey: ['jobs'], queryFn: api.jobs })
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, table: null,
+  theme: 'system', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null,
 }
 export const useSettings = () => useStatus().data?.settings ?? DEFAULT_SETTINGS
 

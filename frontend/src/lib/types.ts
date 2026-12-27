@@ -23,6 +23,7 @@ export interface AppSettings {
   depth: string
   find_emails: boolean
   fetch_details: boolean
+  street_map: boolean
   table: TableLayout | null
 }
 
@@ -33,6 +34,7 @@ export interface Status {
   runner: RunnerState
   settings: AppSettings
   version: string
+  demo: boolean
 }
 
 export type ColumnKind =
@@ -121,6 +123,7 @@ export interface QueryEvent {
   new_in_village: number
   queries: number
   village_total: number
+  points: [lng: number, lat: number][]
 }
 
 export interface ExportEvent {
@@ -148,6 +151,26 @@ export interface PlaceFilter {
   website?: 'yes' | 'no'
   unclaimed?: boolean
   hide_closed: boolean
+}
+
+export interface Overview {
+  places: number
+  closed: number
+  open: number
+  phone: number
+  website: number
+  email: number
+  social: number
+  whatsapp: number
+  unclaimed: number
+  leads: number
+  villages: number
+  scanned: number
+  cities_total: number
+  ratings: { from: number; count: number }[]
+  weeks: { start: string; count: number }[]
+  categories: { name: string; count: number }[]
+  cities: { province: string; city: string; label: string; count: number }[]
 }
 
 export type FacetLevel = 'province' | 'city' | 'district' | 'village' | 'category'

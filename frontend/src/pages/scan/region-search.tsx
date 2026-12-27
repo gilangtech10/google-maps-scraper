@@ -24,7 +24,7 @@ export function RegionSearch() {
 
   const pick = (code: string) => {
     const parts = code.split('.')
-    useSelection.getState().open(parts.slice(0, 3).map((_, i) => parts.slice(0, i + 1).join('.')))
+    useSelection.getState().open(parts.slice(0, 3).map((_, i) => parts.slice(0, i + 1).join('.')), code)
     setText('')
   }
   return (

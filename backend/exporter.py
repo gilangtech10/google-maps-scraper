@@ -133,6 +133,10 @@ class Exporter:
                          daemon=True, name=f"export-{eid}").start()
         return eid
 
+    @property
+    def busy(self) -> bool:
+        return bool(self._cancel)
+
     def cancel(self, eid: int) -> None:
         if eid in self._cancel:
             self._cancel[eid].set()

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStatus } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { dec, num, plural, prettyUrl, relative, safeUrl } from '@/lib/format'
 import type { PlaceDetail } from '@/lib/types'
@@ -28,6 +29,7 @@ export function DetailPanel({ placeKey }: { placeKey: string }) {
 }
 
 function Details({ p }: { p: PlaceDetail }) {
+  const demo = useStatus().data?.demo
   const socials = ([['Instagram', p.instagram], ['Facebook', p.facebook], ['TikTok', p.tiktok], ['WhatsApp', p.whatsapp],
     ['Reservations', p.reservation_link], ['Order online', p.order_link]] as const).filter(([, url]) => safeUrl(url))
   return (
@@ -48,9 +50,11 @@ function Details({ p }: { p: PlaceDetail }) {
         </div>
       </div>
 
-      <Button asChild variant="outline">
-        <a href={p.maps_link} target="_blank" rel="noreferrer">Open in Google Maps<ExternalLinkIcon data-icon="inline-end" /></a>
-      </Button>
+      {demo ? <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">An invented place, so it has no Google Maps page.</p> : (
+        <Button asChild variant="outline">
+          <a href={p.maps_link} target="_blank" rel="noreferrer">Open in Google Maps<ExternalLinkIcon data-icon="inline-end" /></a>
+        </Button>
+      )}
 
       <ul className="flex flex-col gap-2.5 text-sm">
         {p.address && <Line icon={<MapPinIcon />} copy={p.address}>{p.address}</Line>}
