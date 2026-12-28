@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { setTheme } from '@/lib/theme'
-import type { AppSettings, Status } from '@/lib/types'
+import type { AppSettings, LeadPatch, Status } from '@/lib/types'
 
 export const useStatus = () =>
   useQuery({
@@ -14,6 +14,29 @@ export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: api.stats
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: api.overview })
 export const useOptions = () => useQuery({ queryKey: ['options'], queryFn: api.options, staleTime: Infinity })
 export const useJobs = () => useQuery({ queryKey: ['jobs'], queryFn: api.jobs })
+
+export const useLeads = () => useQuery({ queryKey: ['leads'], queryFn: api.leads })
+
+export type LeadChange = { add: string[] } | { remove: string } | { key: string; patch: LeadPatch }
+
+/** Every change to the pipeline goes through here, so all the lists that show leads stay in step. */
+export function useChangeLeads() {
+  const client = useQueryClient()
+  return useMutation({
+    scope: { id: 'leads' }, // one at a time, so an older note can never overwrite a newer one
+    mutationFn: async (c: LeadChange) => {
+      if ('add' in c) await api.addLeads(c.add)
+      else if ('remove' in c) await api.deleteLead(c.remove)
+      else await api.updateLead(c.key, c.patch)
+    },
+    onError: showError('The lead could not be saved'),
+    onSettled: () => {
+      // these take seconds on a million places, so nobody waits for them
+      for (const key of ['places', 'place-count', 'place-points']) void client.invalidateQueries({ queryKey: [key] })
+      return client.invalidateQueries({ queryKey: ['leads'] })
+    },
+  })
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null,

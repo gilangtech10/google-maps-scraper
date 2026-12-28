@@ -1,6 +1,7 @@
 import { StarIcon } from 'lucide-react'
-import { dateTime, dec, num, prettyUrl, regionLabel, safeUrl } from '@/lib/format'
-import type { ColumnInfo } from '@/lib/types'
+import { dateTime, dayOnly, dec, num, prettyUrl, regionLabel, safeUrl } from '@/lib/format'
+import { STAGES } from '@/lib/leads'
+import type { ColumnInfo, LeadStage } from '@/lib/types'
 
 const CLOSED: Record<string, string> = { permanently_closed: 'Permanently closed', temporarily_closed: 'Temporarily closed' }
 
@@ -14,6 +15,8 @@ export function cellText(column: Pick<ColumnInfo, 'key' | 'kind'>, v: unknown): 
     case 'rating': return dec(v as number)
     case 'coord': return (v as number).toFixed(6)
     case 'date': return dateTime(v as string)
+    case 'day': return dayOnly(v as string)
+    case 'stage': return STAGES[v as LeadStage]
     case 'bool': return v ? 'Yes' : ''
     case 'url': return prettyUrl(v as string)
     case 'hours': return Object.entries(v as Record<string, string>).map(([d, h]) => `${d} ${h}`).join('; ')

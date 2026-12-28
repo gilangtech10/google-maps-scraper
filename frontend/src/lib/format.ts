@@ -27,6 +27,11 @@ const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digi
 
 export const dateTime = (iso: string) => `${day.format(new Date(iso))}, ${time.format(new Date(iso))}`
 
+/** A plain date ("2026-12-30") has no time zone: read it as local midnight. */
+export const dayOnly = (date: string) => day.format(new Date(`${date}T00:00`))
+export const today = (now = new Date()) =>
+  [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+
 export function relative(iso: string, now = Date.now()): string {
   const s = (now - new Date(iso).getTime()) / 1000
   if (s < 60) return 'just now'
@@ -41,6 +46,12 @@ export const prettyUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/, ''
 
 /** Links from scraped data are untrusted: only plain web links may become clickable. */
 export const safeUrl = (url: string | null | undefined) => (url && /^https?:\/\//i.test(url) ? url : undefined)
+
+/** WhatsApp chat for an Indonesian mobile number; landlines and service numbers have none. */
+export function whatsappUrl(phone: string | null | undefined): string | undefined {
+  const digits = (phone ?? '').replace(/\D/g, '').replace(/^(62|0)/, '')
+  return /^8[1-9]\d{7,10}$/.test(digits) ? `https://wa.me/62${digits}` : undefined
+}
 
 /** Everyday name of an official region, matching what the API uses in its lists. */
 export const regionLabel = (name: string) =>

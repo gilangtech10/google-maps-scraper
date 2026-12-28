@@ -51,7 +51,7 @@ export function FilterBar() {
 
 type Props = { f: PlaceFilter; patch: (p: Partial<PlaceFilter>) => void }
 
-function RegionFilter({ f, patch }: Props) {
+export function RegionFilter({ f, patch }: Props) {
   const [open, setOpen] = useState(false)
   const deepest = LEVELS.findLast((l) => f[l])
   const [tab, setTab] = useState<string>('city')
@@ -81,7 +81,7 @@ function RegionFilter({ f, patch }: Props) {
   )
 }
 
-function CategoryFilter({ f, patch }: Props) {
+export function CategoryFilter({ f, patch }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -120,7 +120,7 @@ function RatingFilter({ f, patch }: Props) {
 
 function MoreFilter({ f, patch }: Props) {
   const on = [f.has_phone && 'Phone', f.has_email && 'Email', f.website === 'yes' && 'Website', f.website === 'no' && 'No website',
-    f.unclaimed && 'Unclaimed', !f.hide_closed && 'Including closed'].filter(Boolean)
+    f.unclaimed && 'Unclaimed', f.lead === 'yes' && 'Leads', !f.hide_closed && 'Including closed'].filter(Boolean)
   const item = (label: string, checked: boolean, change: Partial<PlaceFilter>) => (
     <DropdownMenuCheckboxItem checked={checked} onSelect={(e) => e.preventDefault()} onCheckedChange={() => patch(change)}>{label}</DropdownMenuCheckboxItem>
   )
@@ -139,6 +139,7 @@ function MoreFilter({ f, patch }: Props) {
         <DropdownMenuGroup>
           <DropdownMenuLabel>Status</DropdownMenuLabel>
           {item('Unclaimed on Google', !!f.unclaimed, { unclaimed: !f.unclaimed })}
+          {item('In your leads', f.lead === 'yes', { lead: f.lead === 'yes' ? undefined : 'yes' })}
           {item('Hide closed places', f.hide_closed, { hide_closed: !f.hide_closed })}
         </DropdownMenuGroup>
       </DropdownMenuContent>

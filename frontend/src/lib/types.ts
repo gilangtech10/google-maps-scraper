@@ -38,7 +38,7 @@ export interface Status {
 }
 
 export type ColumnKind =
-  | 'text' | 'number' | 'rating' | 'coord' | 'date' | 'bool' | 'url' | 'hours' | 'attributes' | 'ratings' | 'topics'
+  | 'text' | 'number' | 'rating' | 'coord' | 'date' | 'bool' | 'url' | 'hours' | 'attributes' | 'ratings' | 'topics' | 'day' | 'stage'
 
 export interface ColumnInfo {
   key: string
@@ -150,6 +150,8 @@ export interface PlaceFilter {
   has_email?: boolean
   website?: 'yes' | 'no'
   unclaimed?: boolean
+  reachable?: boolean
+  lead?: 'yes' | 'no'
   hide_closed: boolean
 }
 
@@ -183,6 +185,31 @@ export interface Facet {
 
 export type PlaceRow = { key: string } & Record<string, unknown>
 
+export type LeadStage = 'new' | 'contacted' | 'interested' | 'won' | 'lost'
+
+export interface Lead {
+  key: string
+  name: string
+  category: string | null
+  city: string | null
+  phone: string | null
+  whatsapp: string | null
+  email: string | null
+  rating: number | null
+  reviews: number | null
+  status: PlaceDetail['status']
+  lead_score: number
+  lead_stage: LeadStage
+  lead_follow_up: string | null
+  lead_notes: string
+}
+
+export interface LeadPatch {
+  stage?: LeadStage
+  notes?: string
+  follow_up?: string | null
+}
+
 export interface PlaceDetail {
   key: string
   name: string
@@ -215,4 +242,8 @@ export interface PlaceDetail {
   lng: number | null
   details_at: string | null
   last_seen: string
+  lead_score: number
+  lead_stage: LeadStage | null
+  lead_follow_up: string | null
+  lead_notes: string | null
 }

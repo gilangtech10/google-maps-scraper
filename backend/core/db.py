@@ -131,6 +131,16 @@ CREATE TABLE IF NOT EXISTS place_sources (
     PRIMARY KEY (place_key, job_id, keyword, kode_kelurahan)
 );
 
+-- Calon pelanggan yang dipilih pengguna (halaman Leads).
+CREATE TABLE IF NOT EXISTS leads (
+    place_key     text PRIMARY KEY REFERENCES places(place_key) ON DELETE CASCADE,
+    tahap         text NOT NULL DEFAULT 'baru',   -- baru | dihubungi | berminat | berhasil | gagal
+    catatan       text NOT NULL DEFAULT '',
+    tindak_lanjut date,
+    dibuat_at     timestamptz NOT NULL DEFAULT now(),
+    diperbarui_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS wilayah (
     kode           text PRIMARY KEY,
     nama           text NOT NULL,
@@ -175,8 +185,26 @@ ALWAYS_NEW = {"status", "belum_diklaim"}
 DETAIL_COLS = ["harga", "sebaran_rating", "pemilik", "topik_ulasan", "deskripsi_pemilik",
                "payload_detail"]
 JSON_COLS = {"atribut", "jam_ramai", "jam_buka", "topik_ulasan"}
+# Skor 0-100: seberapa butuh (tanpa website 40, belum diklaim 15, tanpa medsos 5), bisa
+# ditelepon (15), dan seberapa ramai (rating 4+ 10, jumlah ulasan sampai 15).
+LEAD_SCORE = """(CASE WHEN status <> 'aktif' THEN 0 ELSE
+    CASE WHEN website IS NULL THEN 40 ELSE 0 END + CASE WHEN belum_diklaim THEN 15 ELSE 0 END
+    + CASE WHEN coalesce(instagram, facebook, tiktok) IS NULL THEN 5 ELSE 0 END
+    + CASE WHEN coalesce(telepon, whatsapp) IS NOT NULL THEN 15 ELSE 0 END
+    + CASE WHEN rating >= 4 THEN 10 ELSE 0 END
+    + least(15, floor(2 * ln(1 + coalesce(jumlah_ulasan, 0))))::int END)"""
+
+
+def _lead_col(col: str) -> str:
+    return f"(SELECT l.{col} FROM leads l WHERE l.place_key = places.place_key)"
+
+
 # Kolom turunan: tidak disimpan (hemat ruang), dihitung saat dibaca.
 COMPUTED = {
+    "skor": LEAD_SCORE,
+    "tahap": _lead_col("tahap"),
+    "tindak_lanjut": _lead_col("tindak_lanjut"),
+    "catatan": _lead_col("catatan"),
     "data_id": "place_key",
     "link": "('https://www.google.com/maps/place/data=!4m2!3m1!1s' || place_key)",
 }
@@ -418,6 +446,7 @@ DATA_COLUMNS = [
     ("link_pesan", "Order online link"), ("place_id", "Place ID"),
     ("cid", "CID"), ("data_id", "Data ID"), ("last_seen", "Last updated"),
     ("detail_at", "Details fetched"), ("email_dicek_at", "Website checked"),
+    ("skor", "Lead score"), ("tahap", "Lead stage"), ("tindak_lanjut", "Follow up"), ("catatan", "Lead notes"),
 ]
 DATA_LABELS = dict(DATA_COLUMNS)
 DEFAULT_HIDDEN = {c for c, _ in DATA_COLUMNS[[c for c, _ in DATA_COLUMNS].index("kategori"):]}
@@ -449,6 +478,11 @@ def build_filter(f: dict) -> tuple[str, list]:
         where.append("website IS NOT NULL")
     if f.get("ada_email"):
         where.append("email IS NOT NULL")
+    if f.get("bisa_dihubungi"):
+        where.append("(telepon IS NOT NULL OR whatsapp IS NOT NULL OR email IS NOT NULL)")
+    if f.get("lead"):
+        where.append(f"{'NOT ' if f['lead'] == 'tidak' else ''}EXISTS "
+                     "(SELECT 1 FROM leads l WHERE l.place_key = places.place_key)")
     if f.get("belum_diklaim"):
         where.append("belum_diklaim")
     if f.get("sembunyikan_tutup", True):
@@ -534,6 +568,24 @@ def places_for_email(conn, f: dict, limit: int = 100000) -> list[tuple[str, str]
     w, p = build_filter(f)
     extra = f"{' AND' if w else ' WHERE'} website IS NOT NULL AND email_dicek_at IS NULL"
     return conn.execute(f"SELECT place_key, website FROM places{w}{extra} LIMIT %s", p + [limit]).fetchall()
+
+
+# ---- leads ----------------------------------------------------------------------
+def add_leads(conn, keys: list[str]) -> int:
+    """Tambahkan tempat sebagai lead; yang sudah ada tidak diubah."""
+    return conn.execute("INSERT INTO leads (place_key) SELECT place_key FROM places WHERE place_key = ANY(%s) "
+                        "ON CONFLICT DO NOTHING", (keys,)).rowcount
+
+
+def update_lead(conn, key: str, changes: dict) -> bool:
+    """changes: tahap, catatan dan/atau tindak_lanjut."""
+    sets = "".join(f"{c} = %s, " for c in changes)
+    return conn.execute(f"UPDATE leads SET {sets}diperbarui_at = now() WHERE place_key = %s",
+                        [*changes.values(), key]).rowcount > 0
+
+
+def delete_lead(conn, key: str) -> None:
+    conn.execute("DELETE FROM leads WHERE place_key = %s", (key,))
 
 
 def overview(conn, weeks: int = 12) -> dict:

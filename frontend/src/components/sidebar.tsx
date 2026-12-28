@@ -1,11 +1,12 @@
-import { ActivityIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, TableIcon } from 'lucide-react'
+import { ActivityIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, TableIcon, TargetIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { useStats, useStatus } from '@/hooks/queries'
+import { useLeads, useStats, useStatus } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
 import { num } from '@/lib/format'
+import { isDue } from '@/lib/leads'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/store/live'
 
@@ -14,6 +15,7 @@ export const NAV = [
   { to: '/scan', label: 'New scan', Icon: MapPinnedIcon },
   { to: '/live', label: 'Live', Icon: ActivityIcon },
   { to: '/places', label: 'Places', Icon: TableIcon },
+  { to: '/leads', label: 'Leads', Icon: TargetIcon },
   { to: '/jobs', label: 'Jobs', Icon: HistoryIcon },
   { to: '/settings', label: 'Settings', Icon: Settings2Icon },
 ]
@@ -22,6 +24,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const running = useLive((s) => s.runner.job_id !== null)
   const queued = useLive((s) => s.runner.queue.length)
   const stats = useStats()
+  const due = useLeads().data?.filter((l) => isDue(l)).length ?? 0
   const demo = useStatus().data?.demo
   const switchDemo = useSwitchDemo()
   return (
@@ -45,6 +48,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
             {to === '/live' && running && (
               <span className="ml-auto size-2 animate-pulse rounded-full bg-primary" role="img" aria-label="A job is running" />
             )}
+            {to === '/leads' && due > 0 && <span className="ml-auto text-xs tabular-nums">{num(due)} due</span>}
             {to === '/jobs' && queued > 0 && <span className="ml-auto text-xs tabular-nums">{queued} queued</span>}
           </NavLink>
         ))}

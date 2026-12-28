@@ -20,6 +20,8 @@ A Windows desktop app that collects business data from Google Maps village by vi
   run a *Full Scan* (every kind of place) or search for your own keywords.
 - **Live**: watch places drop onto the map as they are found, with the yield of every query and a full log.
 - **Places**: filter a million places as a table or on the map, then export to Excel, CSV or GeoJSON.
+- **Leads**: ranks reachable businesses by how much they are missing and how popular they are, then tracks the ones
+  you pick from first contact to won or lost, with notes and follow-up days.
 - **Enrich**: find emails and social accounts on each website, or fetch opening hours, prices and ratings.
 - **Jobs**: stop at any time and resume where you left off. Jobs queue up behind each other.
 - **Demo mode**: one switch fills a separate database with invented places and lets you run real-looking scans
@@ -30,6 +32,7 @@ A Windows desktop app that collects business data from Google Maps village by vi
 |---|---|
 | ![Dashboard](docs/dashboard.png) | ![Picking villages on the map](docs/scan.png) |
 | ![Places as a table, with the detail panel](docs/places.png) | ![Places on the map, light theme](docs/places-map-light.png) |
+| ![Lead finder, best score first](docs/leads-find.jpg) | ![Lead pipeline, one column per stage](docs/leads-pipeline.jpg) |
 
 ## Built with
 
@@ -92,7 +95,7 @@ Only the rows on screen exist in the page, so scrolling stays smooth at any size
 
 - [x] Desktop app, scan engine, live view, places, jobs, export
 - [x] Dashboard, interactive map and built-in demo mode
-- [ ] Lead finder and a small CRM
+- [x] Lead finder and a small CRM
 - [ ] Market analysis, scheduled scans and optional AI search
 - [ ] One-click installer
 

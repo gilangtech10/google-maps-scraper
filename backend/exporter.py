@@ -35,6 +35,8 @@ def flat(key: str, v):
         return float(v)
     if key == "status":
         return PLACE_STATUS_LABEL.get(v, v)
+    if key == "lead_stage":
+        return v.capitalize()
     if key == "unclaimed":
         return "Yes" if v else ""
     if key == "hours" and isinstance(v, dict):

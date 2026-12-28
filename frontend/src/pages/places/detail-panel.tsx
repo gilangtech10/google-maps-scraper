@@ -7,17 +7,16 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStatus } from '@/hooks/queries'
 import { api } from '@/lib/api'
-import { dec, num, plural, prettyUrl, relative, safeUrl } from '@/lib/format'
+import { dec, num, plural, prettyUrl, relative, safeUrl, whatsappUrl } from '@/lib/format'
 import type { PlaceDetail } from '@/lib/types'
-import { useFilters } from '@/store/filters'
+import { LeadEditor } from './lead-editor'
 
-export function DetailPanel({ placeKey }: { placeKey: string }) {
-  const close = () => useFilters.getState().select(null)
+export function DetailPanel({ placeKey, onClose }: { placeKey: string; onClose: () => void }) {
   const place = useQuery({ queryKey: ['places', 'detail', placeKey], queryFn: () => api.place(placeKey) })
   return (
     <aside aria-label="Place details" className="flex w-[22rem] shrink-0 flex-col border-l bg-card">
       <div className="flex h-10 shrink-0 items-center justify-end border-b px-2">
-        <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={close}><XIcon /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={onClose}><XIcon /></Button>
       </div>
       <div className="selectable min-h-0 flex-1 overflow-y-auto p-5">
         {place.isError ? <p className="text-sm text-destructive">{place.error.message}</p>
@@ -30,7 +29,7 @@ export function DetailPanel({ placeKey }: { placeKey: string }) {
 
 function Details({ p }: { p: PlaceDetail }) {
   const demo = useStatus().data?.demo
-  const socials = ([['Instagram', p.instagram], ['Facebook', p.facebook], ['TikTok', p.tiktok], ['WhatsApp', p.whatsapp],
+  const socials = ([['Instagram', p.instagram], ['Facebook', p.facebook], ['TikTok', p.tiktok], ['WhatsApp', p.whatsapp ?? whatsappUrl(p.phone)],
     ['Reservations', p.reservation_link], ['Order online', p.order_link]] as const).filter(([, url]) => safeUrl(url))
   return (
     <div className="flex flex-col gap-5">
@@ -55,6 +54,8 @@ function Details({ p }: { p: PlaceDetail }) {
           <a href={p.maps_link} target="_blank" rel="noreferrer">Open in Google Maps<ExternalLinkIcon data-icon="inline-end" /></a>
         </Button>
       )}
+
+      <LeadEditor p={p} />
 
       <ul className="flex flex-col gap-2.5 text-sm">
         {p.address && <Line icon={<MapPinIcon />} copy={p.address}>{p.address}</Line>}

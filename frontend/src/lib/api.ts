@@ -1,6 +1,6 @@
 import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
-  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
   RegionHit, RunnerState, Status,
 } from './types'
 
@@ -95,6 +95,11 @@ export const api = {
   enrichCount: (mode: EnrichMode, filter: PlaceFilter) =>
     call<{ count: number }>('POST', '/places/enrich/count', { mode, filter }),
   enrich: (mode: EnrichMode, filter: PlaceFilter) => call<Started>('POST', '/places/enrich', { mode, filter }),
+
+  leads: () => call<Lead[]>('GET', '/leads'),
+  addLeads: (keys: string[]) => call<{ added: number }>('POST', '/leads', { keys }),
+  updateLead: (key: string, patch: LeadPatch) => call<void>('PATCH', `/leads/${encodeURIComponent(key)}`, patch),
+  deleteLead: (key: string) => call<void>('DELETE', `/leads/${encodeURIComponent(key)}`),
 
   export: (q: RowsRequest & { format: ExportFormat }) => call<{ id: number | null }>('POST', '/export', q),
   cancelExport: (id: ExportEvent['id']) => call('POST', `/export/${id}/cancel`),

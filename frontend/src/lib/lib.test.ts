@@ -4,7 +4,9 @@ import { INITIAL, reduce } from '@/store/live'
 import { tally, tickOf } from '@/store/selection'
 import { contourPaths } from './contours'
 import { estimate, parseKeywords } from './estimate'
-import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl } from './format'
+import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, whatsappUrl } from './format'
+import { byStage, isDue } from './leads'
+import type { Lead } from './types'
 
 describe('formatting', () => {
   it('uses Indonesian separators', () => {
@@ -22,6 +24,26 @@ describe('formatting', () => {
     expect(safeUrl('javascript:alert(1)')).toBeUndefined()
     expect(safeUrl('https://a.id')).toBe('https://a.id')
     expect(prettyUrl('https://www.a.id/x/')).toBe('a.id/x')
+  })
+})
+
+describe('leads', () => {
+  const lead = (key: string, lead_follow_up: string | null, lead_score = 0) => ({ key, lead_stage: 'new', lead_follow_up, lead_score }) as Lead
+  it('opens WhatsApp only for Indonesian mobile numbers', () => {
+    expect(whatsappUrl('0812-3456-7890')).toBe('https://wa.me/6281234567890')
+    expect(whatsappUrl('+62 812-3456-7890')).toBe('https://wa.me/6281234567890')
+    expect([whatsappUrl('(021) 3456789'), whatsappUrl('0800-0000-1234'), whatsappUrl(null)]).toEqual([undefined, undefined, undefined])
+  })
+  it('knows when a follow-up is due', () => {
+    expect(today(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+    const on = (d: string | null) => isDue({ lead_stage: 'contacted', lead_follow_up: d }, '2026-01-05')
+    expect([on('2026-01-04'), on('2026-01-05'), on('2026-01-06'), on(null)]).toEqual([true, true, false, false])
+    expect(isDue({ lead_stage: 'won', lead_follow_up: '2026-01-01' }, '2026-01-05')).toBe(false)
+  })
+  it('sorts by follow-up, then by score', () => {
+    const { new: sorted, won } = byStage([lead('a', null, 10), lead('b', null, 90), lead('c', '2026-02-01'), lead('d', '2026-01-01')])
+    expect(sorted.map((l) => l.key)).toEqual(['d', 'c', 'b', 'a'])
+    expect(won).toEqual([])
   })
 })
 

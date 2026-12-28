@@ -14,7 +14,8 @@ class Column:
     key: str
     db: str
     label: str
-    kind: str = "text"      # text | number | rating | coord | date | bool | url | hours | attributes | ratings | topics
+    # text | number | rating | coord | date | day | bool | url | hours | attributes | ratings | topics | stage
+    kind: str = "text"
     default: bool = False   # visible until the user picks columns
     width: int = 140
 
@@ -61,6 +62,10 @@ COLUMNS = [
     Column("last_seen", "last_seen", "Last updated", "date", width=140),
     Column("details_at", "detail_at", "Details fetched", "date", width=140),
     Column("website_checked_at", "email_dicek_at", "Website checked", "date", width=150),
+    Column("lead_score", "skor", "Lead score", "number", width=105),
+    Column("lead_stage", "tahap", "Lead stage", "stage", width=120),
+    Column("lead_follow_up", "tindak_lanjut", "Follow up", "day", width=120),
+    Column("lead_notes", "catatan", "Lead notes", width=260),
 ]
 BY_KEY = {c.key: c for c in COLUMNS}
 DB_TO_KEY = {c.db: c.key for c in COLUMNS}
@@ -70,6 +75,7 @@ JOB_STATUS = {"menunggu": "pending", "berjalan": "running", "dijeda": "paused", 
               "gagal": "failed", "jenuh": "saturated"}
 PLACE_STATUS = {"aktif": "open", "tutup_permanen": "permanently_closed", "tutup_sementara": "temporarily_closed"}
 PLACE_STATUS_LABEL = {"open": "", "permanently_closed": "Permanently closed", "temporarily_closed": "Temporarily closed"}
+LEAD_STAGES = {"baru": "new", "dihubungi": "contacted", "berminat": "interested", "berhasil": "won", "gagal": "lost"}
 DAYS = {"Senin": "Monday", "Selasa": "Tuesday", "Rabu": "Wednesday", "Kamis": "Thursday", "Jumat": "Friday",
         "Sabtu": "Saturday", "Minggu": "Sunday"}
 
@@ -93,6 +99,8 @@ def public_value(db_col: str, v):
         return None
     if db_col == "status":
         return PLACE_STATUS.get(v, v)
+    if db_col == "tahap":
+        return LEAD_STAGES.get(v, v)
     if db_col == "rating":
         return float(v)
     if db_col == "jam_buka" and isinstance(v, dict):

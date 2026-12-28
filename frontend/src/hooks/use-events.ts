@@ -4,6 +4,7 @@ import { onExport } from '@/components/export-toast'
 import { token } from '@/lib/api'
 import type { JobArea, Status } from '@/lib/types'
 import { EMPTY, useFilters } from '@/store/filters'
+import { EMPTY_FINDER, useFinder } from '@/store/leads'
 import { INITIAL, type LiveEvent, useLive } from '@/store/live'
 import { useSelection } from '@/store/selection'
 
@@ -41,6 +42,7 @@ export function useEvents() {
         client.setQueryData<Status>(['status'], (s) => s && { ...s, phase: 'starting' }) // back to the splash screen
         useLive.setState({ ...INITIAL, connected: true })
         useFilters.setState({ filter: EMPTY, selected: null })
+        useFinder.setState({ filter: EMPTY_FINDER, selected: null })
         useSelection.getState().clear()
       }
       buffer.push(e)
@@ -48,7 +50,7 @@ export function useEvents() {
       if (e.type === 'phase' || e.type === 'snapshot') void client.invalidateQueries({ queryKey: ['status'] })
       if (e.type === 'runner') void client.invalidateQueries({ queryKey: ['jobs'] })
       if (e.type === 'job_finished') {
-        for (const key of ['jobs', 'regions', 'region-shapes', 'stats', 'overview', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
+        for (const key of ['jobs', 'regions', 'region-shapes', 'stats', 'overview', 'leads', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
           void client.invalidateQueries({ queryKey: [key] })
       }
     }

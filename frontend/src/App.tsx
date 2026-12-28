@@ -16,6 +16,7 @@ import { setTheme } from '@/lib/theme'
 import type { Status } from '@/lib/types'
 import { DashboardPage } from '@/pages/dashboard'
 import { JobsPage } from '@/pages/jobs'
+import { LeadsPage } from '@/pages/leads'
 import { LivePage } from '@/pages/live'
 import { PlacesPage } from '@/pages/places'
 import { ScanPage } from '@/pages/scan'
@@ -49,6 +50,7 @@ function Shell() {
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/live" element={<LivePage />} />
           <Route path="/places" element={<PlacesPage />} />
+          <Route path="/leads" element={<LeadsPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

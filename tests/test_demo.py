@@ -39,6 +39,7 @@ def test_switching_keeps_both_worlds_apart(client, services, demo_mode):
     r = client.post("/api/demo", json={"on": True})
     assert r.json() == {"phase": "ready", "demo": True} and client.get("/api/status").json()["demo"] is True
     assert client.get("/api/places/0x1:0x1").status_code == 404
+    assert {x["lead_stage"] for x in client.get("/api/leads").json()} == {"new", "contacted", "interested", "won", "lost"}
     before = client.get("/api/stats").json()["places"]
     assert before > 500 and {j["status"] for j in client.get("/api/jobs").json()} == {"completed", "paused"}
 

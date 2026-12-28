@@ -4,7 +4,7 @@ import json
 import struct
 import subprocess
 from array import array
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -17,7 +17,7 @@ from .core.config import MAX_PAGES, SPEED_PROFILES
 from .core.engine import KETELITIAN
 from .exporter import FORMATS, XLSX_MAX_ROWS
 from .services import Busy, Services
-from .vocab import BY_KEY, COLUMNS, DB_TO_KEY, MODES, job_status, public_value, region_label
+from .vocab import BY_KEY, COLUMNS, DB_TO_KEY, LEAD_STAGES, MODES, job_status, public_value, region_label
 
 router = APIRouter(prefix="/api")
 PAGE_MAX = 500
@@ -50,6 +50,8 @@ class PlaceFilter(BaseModel):
     has_email: bool = False
     website: Literal["yes", "no"] | None = None
     unclaimed: bool = False
+    reachable: bool = False
+    lead: Literal["yes", "no"] | None = None
     hide_closed: bool = True
 
     def to_db(self) -> dict:
@@ -57,7 +59,8 @@ class PlaceFilter(BaseModel):
              "kota": self.city, "kecamatan": self.district, "kelurahan": self.village, "kategori": self.category,
              "rating_min": self.min_rating, "ulasan_min": self.min_reviews, "ada_telepon": self.has_phone,
              "ada_email": self.has_email, "ada_website": self.website == "yes",
-             "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed}
+             "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed,
+             "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead]}
         return {**{k: v for k, v in f.items() if v}, "sembunyikan_tutup": self.hide_closed}
 
 
@@ -464,6 +467,61 @@ def enrich(body: EnrichRequest, request: Request):
         jid = db.create_job(conn, f"{label}: {', '.join(str(w) for w in words if w) or 'all places'}", mode,
                             {"filter": f.to_db()})
     return {"id": jid, "outcome": s.runner.run(jid)}
+
+
+# ---- leads --------------------------------------------------------------------
+LEAD_COLUMNS = ["name", "category", "city", "phone", "whatsapp", "email", "rating", "reviews", "status",
+                "lead_score", "lead_stage", "lead_follow_up", "lead_notes"]
+MAX_LEADS = 5000
+
+
+@router.get("/leads")
+def leads(request: Request):
+    """The whole pipeline, the earliest follow-up first."""
+    with ready(request).pool.connection() as conn:
+        rows = db.fetch_places(conn, {"lead": "ya", "sembunyikan_tutup": False}, "tindak_lanjut", False, MAX_LEADS, 0,
+                               [BY_KEY[k].db for k in LEAD_COLUMNS])
+    return [{"key": r[0], **{k: public_value(BY_KEY[k].db, v) for k, v in zip(LEAD_COLUMNS, r[1:])}} for r in rows]
+
+
+class NewLeads(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=PAGE_MAX)
+
+
+@router.post("/leads", status_code=201)
+def add_leads(body: NewLeads, request: Request):
+    with ready(request).pool.connection() as conn:
+        total = conn.execute("SELECT count(*) FROM leads").fetchone()[0]
+        if total + len(body.keys) > MAX_LEADS:
+            raise HTTPException(409, f"The pipeline holds at most {MAX_LEADS} leads. Remove some first.")
+        return {"added": db.add_leads(conn, body.keys)}
+
+
+class LeadPatch(BaseModel):
+    stage: Literal["new", "contacted", "interested", "won", "lost"] = "new"
+    notes: str = Field("", max_length=5000)
+    follow_up: date | None = None
+
+
+@router.patch("/leads/{key}", status_code=204)
+def update_lead(key: str, body: LeadPatch, request: Request):
+    given = body.model_dump(exclude_unset=True)
+    changes = {}
+    if "stage" in given:
+        changes["tahap"] = next(k for k, v in LEAD_STAGES.items() if v == given["stage"])
+    if "notes" in given:
+        changes["catatan"] = given["notes"].replace("\x00", "")
+    if "follow_up" in given:
+        changes["tindak_lanjut"] = given["follow_up"]
+    with ready(request).pool.connection() as conn:
+        if not db.update_lead(conn, key, changes):
+            raise HTTPException(404, "This place is no longer a lead.")
+
+
+@router.delete("/leads/{key}", status_code=204)
+def delete_lead(key: str, request: Request):
+    with ready(request).pool.connection() as conn:
+        db.delete_lead(conn, key)
 
 
 # ---- export -------------------------------------------------------------------

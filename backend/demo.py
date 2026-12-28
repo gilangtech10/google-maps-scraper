@@ -23,6 +23,12 @@ from .core.client import Stopped
 KEY = "0xde"        # every demo place key starts with this
 STALE_DAYS = 14     # older demo data is rebuilt, so "this week" never looks empty
 PAGE = 50
+# stage, follow up in so many days, note
+LEADS = [("baru", None, ""), ("baru", None, ""), ("baru", 1, "Busy at lunch, call after 14:00"), ("baru", None, ""),
+         ("dihubungi", -1, "No answer, try again"), ("dihubungi", 2, "Asked for a price list"),
+         ("dihubungi", 5, "Owner is back next week"), ("berminat", 0, "Wants a simple site with a menu"),
+         ("berminat", 3, "Sent two examples"), ("berhasil", None, "Site goes live this month"),
+         ("gagal", None, "Already working with someone")]
 
 # category: (weight, words that start a name)
 KINDS = {
@@ -212,11 +218,23 @@ def prepare(conn: psycopg.Connection) -> None:
         conn.execute("DROP INDEX IF EXISTS places_cari_trgm_idx")    # building it afterwards is several times faster
         for city, weeks, share, status in CITIES:
             _seed_city(conn, city, weeks, share, status)
+        _seed_leads(conn)
     try:
         conn.execute(db.TRGM)
     except psycopg.Error:
         pass    # search works without it, only slower
     db.analyze(conn)
+
+
+def _seed_leads(conn: psycopg.Connection) -> None:
+    """A small pipeline with something in every stage."""
+    keys = [r[0] for r in conn.execute(f"SELECT place_key FROM places WHERE website IS NULL AND telepon IS NOT NULL "
+                                       f"ORDER BY {db.LEAD_SCORE} DESC, place_key LIMIT %s", (len(LEADS),))]
+    db.add_leads(conn, keys)
+    today = datetime.now().date()
+    for key, (stage, days, note) in zip(keys, LEADS):
+        follow_up = None if days is None else today + timedelta(days=days)
+        db.update_lead(conn, key, {"tahap": stage, "tindak_lanjut": follow_up, "catatan": note})
 
 
 def _seed_city(conn: psycopg.Connection, city: str, weeks: int, share: float, status: str) -> None:
