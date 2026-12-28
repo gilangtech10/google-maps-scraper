@@ -481,13 +481,30 @@ def count_places(body: PlaceFilter, request: Request):
 
 @router.post("/places/points")
 def place_points(body: PlaceFilter, request: Request):
-    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys, 1-byte kinds."""
+    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys, 2-byte traits."""
     with ready(request).pool.connection() as conn:
-        coords, keys, kinds = db.map_points(conn, body.to_db())
+        coords, keys, traits = db.map_points(conn, body.to_db())
     swapped = array("i", coords)
     swapped.byteswap()      # PostgreSQL writes big-endian, browsers read little-endian
-    return Response(struct.pack("<II", len(swapped) // 2, 0) + swapped.tobytes() + keys + kinds,
+    return Response(struct.pack("<II", len(swapped) // 2, 0) + swapped.tobytes() + keys + traits,
                     media_type="application/octet-stream")
+
+
+CARD_COLUMNS = ["name", "category", "rating", "reviews", "phone", "website", "status", "lead_score", "lead_stage"]
+
+
+class Keys(BaseModel):
+    keys: list[str] = Field(max_length=PAGE_MAX)
+
+
+@router.post("/places/cards")
+def place_cards(body: Keys, request: Request):
+    """The essentials of the places somebody sees on the map, in the order they were asked for."""
+    cols = ", ".join(db.col_sql(BY_KEY[k].db) for k in CARD_COLUMNS)
+    with ready(request).pool.connection() as conn:
+        rows = {r[0]: r for r in conn.execute(f"SELECT place_key, {cols} FROM places WHERE place_key = ANY(%s)", (body.keys,))}
+    return [{"key": k, **{c: public_value(BY_KEY[c].db, v) for c, v in zip(CARD_COLUMNS, rows[k][1:])}}
+            for k in dict.fromkeys(body.keys) if k in rows]
 
 
 class FacetQuery(BaseModel):

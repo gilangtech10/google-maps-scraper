@@ -686,10 +686,11 @@ def overview(conn, weeks: int = 12) -> dict:
 
 
 def map_points(conn, f: dict) -> tuple[bytes, bytes, bytes]:
-    """(koordinat, kunci, jenis) semua tempat yang cocok, dirangkai di PostgreSQL: 1,1 juta titik ±3 detik.
+    """(koordinat, kunci, ciri) semua tempat yang cocok, dirangkai di PostgreSQL: 1,1 juta titik ±3 detik.
 
     Koordinat = int4 big-endian (bujur, lintang) x 1.000.000; kunci = dua bilangan 64-bit
-    dari place_key "0x...:0x..."; jenis = satu byte per tempat (lihat kinds.py).
+    dari place_key "0x...:0x..."; ciri = dua byte per tempat:
+    jenis (lihat kinds.py) dan keramaian (0-255, skala logaritmik dari jumlah ulasan).
     """
     w, p = _where(conn, f)
     names = category_names(conn)
@@ -699,7 +700,8 @@ def map_points(conn, f: dict) -> tuple[bytes, bytes, bytes]:
         conn.execute("SET LOCAL enable_mergejoin = off")
         row = conn.execute(f"""
             SELECT string_agg(int4send((longitude * 1e6)::int) || int4send((latitude * 1e6)::int), ''::bytea),
-                   string_agg({key}, ''::bytea), string_agg(coalesce(k.jenis, '\\x00'::bytea), ''::bytea)
+                   string_agg({key}, ''::bytea), string_agg(coalesce(k.jenis, '\\x00'::bytea)
+                       || set_byte('\\x00'::bytea, 0, least(255, floor(20 * ln(1 + coalesce(jumlah_ulasan, 0))))::int), ''::bytea)
             FROM places LEFT JOIN unnest(%s::text[], %s::bytea[]) AS k(nama_jenis, jenis) ON k.nama_jenis = kategori_utama
             {w}{' AND' if w else ' WHERE'} latitude IS NOT NULL AND longitude IS NOT NULL""",
                            [names, [bytes([kind_of(n)]) for n in names], *p]).fetchone()

@@ -1,6 +1,6 @@
 import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
-  AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Market, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Market, Options, Overview, PlaceCard, PlaceDetail, PlaceFilter, PlaceRow, Region,
   RegionHit, RunnerState, Schedule, Status,
 } from './types'
 
@@ -100,6 +100,7 @@ export const api = {
     decodePoints(await (await request('POST', '/places/points', f, signal)).arrayBuffer()),
   facets: (level: FacetLevel, filter: PlaceFilter, signal?: AbortSignal) =>
     call<Facet[]>('POST', '/places/facets', { level, filter }, signal),
+  cards: (keys: string[], signal?: AbortSignal) => call<PlaceCard[]>('POST', '/places/cards', { keys }, signal),
   place: (key: string) => call<PlaceDetail>('GET', `/places/${encodeURIComponent(key)}`),
   fetchDetails: (key: string) => call<PlaceDetail>('POST', `/places/${encodeURIComponent(key)}/details`),
   fetchContacts: (key: string) => call<PlaceDetail>('POST', `/places/${encodeURIComponent(key)}/contacts`),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundsOf, decodePoints, levelAt, placesNear, pointBounds, type Shape, snapBox, toGeoJson } from './geo'
+import { boundsOf, decodePoints, levelAt, placesNear, pointBounds, type Shape, snapBox, standouts, toGeoJson } from './geo'
 
 // a 0.01 degree square whose south-west corner is at 106.8, -6.2
 const square: Shape = {
@@ -8,14 +8,15 @@ const square: Shape = {
 }
 
 function pack(points: [number, number, bigint, bigint][]) {
-  const view = new DataView(new ArrayBuffer(8 + points.length * 25))
+  const view = new DataView(new ArrayBuffer(8 + points.length * 26))
   view.setUint32(0, points.length, true)
   points.forEach(([lng, lat, a, b], i) => {
     view.setInt32(8 + i * 8, Math.round(lng * 1e6), true)
     view.setInt32(12 + i * 8, Math.round(lat * 1e6), true)
     view.setBigUint64(8 + points.length * 8 + i * 16, a)
     view.setBigUint64(16 + points.length * 8 + i * 16, b)
-    view.setUint8(8 + points.length * 24 + i, i % 8)
+    view.setUint8(8 + points.length * 24 + i * 2, i % 8)
+    view.setUint8(9 + points.length * 24 + i * 2, 100 + i)
   })
   return view.buffer
 }
@@ -55,11 +56,20 @@ describe('places as points', () => {
     expect(set.key(0)).toBe('0x2e69f5d2e764b12d:0xfedcba9876543210')
     expect(set.key(1)).toBe('0x1:0x2')
     expect([...set.kinds]).toEqual([0, 1, 2])
+    expect([...set.busy]).toEqual([100, 101, 102])
   })
   it('finds places near a click, nearest first, by screen distance', () => {
     expect(placesNear(set, 106.80009, -6.2, 15, 10)).toEqual([1, 0])
     expect(placesNear(set, 106.80009, -6.2, 19, 10)).toEqual([1])
     expect(placesNear(set, 100, 0, 15, 10)).toEqual([])
+  })
+  it('picks the most important place of every patch of map', () => {
+    const near: [number, number, number, number] = [106.7, -6.3, 106.9, -6.1]
+    expect(standouts(set, near, 12, set.busy, 40, 9)).toEqual([1])
+    expect(standouts(set, near, 19, set.busy, 40, 9)).toEqual([1, 0])
+    expect(standouts(set, near, 12, [9, 1, 1], 40, 9)).toEqual([0])
+    expect(standouts(set, near, 12, set.busy, 40, 9, (i) => i !== 1)).toEqual([0])
+    expect(standouts(set, [106, -7, 108, -6], 12, set.busy, 40, 1)).toEqual([2])
   })
   it('ignores strays when framing the map', () => {
     const many = decodePoints(pack([...Array.from({ length: 300 }, (_, i): [number, number, bigint, bigint] => [106 + i / 1000, -6, 1n, 1n]), [-179, 52, 1n, 1n]]))

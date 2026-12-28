@@ -35,16 +35,17 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
     }, false)
     const dots = new PlaceDots(map, ink, 0)
     const stopHover = trackHover(map, setHovered)
-    map.on('click', async (e) => {
-      if (stale.current) {
-        // new dots arrive without their identity: ask for it only when somebody wants to know
-        stale.current = false
-        await api.points({ job_id: jobId, hide_closed: false }).then((set) => dots.identify(set), () => { stale.current = true })
-      }
-      onPick(dots.at(e.lngLat))
-    })
+    // new dots arrive without their identity: ask for it only when somebody looks around, or the job is done
+    const identify = async () => {
+      if (!stale.current) return
+      stale.current = false
+      await api.points({ job_id: jobId, hide_closed: false }).then((set) => dots.identify(set), () => { stale.current = true })
+    }
+    map.on('click', (e) => void identify().then(() => onPick(dots.at(e))))
+    map.on('moveend', () => void identify())
+    const stopWaiting = useLive.subscribe((now, before) => { if (now.outcome && now.outcome !== before.outcome) void identify() })
     setView({ map, ink, dots })
-    return () => { stopHover(); setView(null) }
+    return () => { stopHover(); stopWaiting(); setView(null) }
   }, [jobId, onPick])
   usePin(view?.map, selected)
   useEffect(() => view?.dots.restyle(style), [view, style])

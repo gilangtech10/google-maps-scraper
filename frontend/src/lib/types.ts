@@ -247,6 +247,9 @@ export interface Lead {
   lead_notes: string
 }
 
+/** The essentials of a place on the map. */
+export type PlaceCard = Pick<PlaceDetail, 'key' | 'name' | 'category' | 'rating' | 'reviews' | 'phone' | 'website' | 'status' | 'lead_score' | 'lead_stage'>
+
 export interface LeadPatch {
   stage?: LeadStage
   notes?: string

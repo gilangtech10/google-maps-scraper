@@ -123,8 +123,16 @@ def test_every_point_carries_its_kind(client, services, places):
             make_place(3, kategori_utama=None, kategori=[])])
     with services.pool.connection() as conn:
         coords, keys, found = db.map_points(conn, {"cari": "Place"})
-    by_key = {int.from_bytes(keys[16 * i:16 * i + 8]): found[i] for i in range(3)}
-    assert by_key == {1: kinds.FOOD, 2: kinds.STAY, 3: kinds.OTHER} and len(coords) == 24
+    by_key = {int.from_bytes(keys[16 * i:16 * i + 8]): tuple(found[2 * i:2 * i + 2]) for i in range(3)}
+    # the second byte grows with the number of reviews: 10, 20 and 30 of them
+    assert by_key == {1: (kinds.FOOD, 47), 2: (kinds.STAY, 60), 3: (kinds.OTHER, 68)} and len(coords) == 24
+
+
+def test_cards_keep_the_order_they_were_asked_in(client, places):
+    places([make_place(1, telepon="021"), make_place(2)])
+    cards = client.post("/api/places/cards", json={"keys": ["0x2:0x2", "0x9:0x9", KEY, KEY]}).json()
+    assert [(c["name"], c["phone"], c["reviews"]) for c in cards] == [("Place 2", None, 20), ("Place 1", "021", 10)]
+    assert client.post("/api/places/cards", json={"keys": ["x"] * 501}).status_code == 422
 
 
 def test_kinds_can_be_hidden_everywhere(client, places):

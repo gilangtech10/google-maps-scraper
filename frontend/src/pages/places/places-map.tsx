@@ -37,7 +37,7 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
   const onReady = useCallback(({ map, ink }: MapView) => {
     const dots = new PlaceDots(map, ink, 0)
     map.on('click', (e) => {
-      const keys = dots.at(e.lngLat)
+      const keys = dots.at(e)
       setStack(keys.length > 1 ? keys : [])
       useFilters.getState().select(keys.length === 1 ? keys[0] : null)
     })

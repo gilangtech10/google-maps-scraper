@@ -10,11 +10,11 @@ export const FONT = ['Geist Variable', 'sans-serif']
 const INK = {
   light: {
     sea: '#d3e2de', land: '#f4f7f4', wood: '#e6eee5', building: '#e7ece8', road: '#ffffff', major: '#ffffff', casing: '#d8e1db',
-    line: '#9db3a8', label: '#51665c', halo: '#f7faf8', green: '#1f8a62', orange: '#c2501c', outline: '#7c968a',
+    line: '#9db3a8', label: '#51665c', name: '#26352e', halo: '#f7faf8', green: '#1f8a62', orange: '#c2501c', outline: '#7c968a',
   },
   dark: {
     sea: '#0a1210', land: '#14201c', wood: '#17261f', building: '#1b2a25', road: '#22332d', major: '#2d423a', casing: '#101a17',
-    line: '#48625a', label: '#93aca1', halo: '#0f1916', green: '#4fc596', orange: '#fb8c4c', outline: '#5b786d',
+    line: '#48625a', label: '#93aca1', name: '#dbe6e0', halo: '#0f1916', green: '#4fc596', orange: '#fb8c4c', outline: '#5b786d',
   },
 }
 const FIRST_LABEL = 'road-name'

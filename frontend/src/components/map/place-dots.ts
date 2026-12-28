@@ -1,7 +1,8 @@
-import type { LngLat, Map } from 'maplibre-gl'
+import type { Map, MapMouseEvent } from 'maplibre-gl'
 import { type DotStyle, EVERYTHING, isShown } from '@/lib/dots'
 import { placesNear, type PointSet } from '@/lib/geo'
 import { belowLabels, type Ink } from './basemap'
+import { ICON, NamedPlaces } from './named-places'
 import { dotSize, PointsLayer } from './points-layer'
 
 const REACH = 9 // pixels around the pointer, at least
@@ -16,10 +17,13 @@ export interface Hovered {
   gap: number // from there to the edge of the dot
 }
 
+type Pointer = Pick<MapMouseEvent, 'point' | 'lngLat'>
+
 /** The places on one map: draws them, and knows which one is under the pointer. */
 export class PlaceDots {
   readonly map: Map
   readonly layer: PointsLayer
+  private named: NamedPlaces
   private minZoom: number
   private set?: PointSet
   private style = EVERYTHING
@@ -29,7 +33,11 @@ export class PlaceDots {
     this.minZoom = minZoom
     this.layer = new PointsLayer('places', ink)
     map.addLayer(this.layer, belowLabels(map))
+    this.named = new NamedPlaces(map, ink)
+    map.on('moveend', this.rename)
   }
+
+  private rename = () => void this.named.update(this.set, this.style)
 
   load(set: PointSet) {
     this.layer.set(set.positions, set.kinds)
@@ -39,27 +47,38 @@ export class PlaceDots {
   /** Says which places the dots are, when they were drawn before that was known. */
   identify(set: PointSet) {
     this.set = set
+    this.rename()
   }
 
   restyle(style: DotStyle) {
     this.style = style
     this.layer.restyle(style)
+    this.rename()
   }
 
-  private near(at: LngLat, limit: number): number[] {
+  /** The place under the pointer: icons and names first, they lie on top. */
+  private hit({ point, lngLat }: Pointer): { i: number; named: boolean } | undefined {
     const zoom = this.map.getZoom()
-    if (!this.set || zoom < this.minZoom) return []
-    return placesNear(this.set, at.lng, at.lat, zoom, Math.max(REACH, dotSize(zoom) / 2), limit, isShown(this.set, this.style))
+    if (!this.set || zoom < this.minZoom) return undefined
+    const icon = this.named.at(point, this.set)
+    if (icon !== undefined) return { i: icon, named: true }
+    const [i] = placesNear(this.set, lngLat.lng, lngLat.lat, zoom, REACH, 1, isShown(this.set, this.style))
+    return i === undefined ? undefined : { i, named: false }
   }
 
-  /** The places under a click, nearest first: usually one, or several that share a building. */
-  at(point: LngLat): string[] {
-    const near = this.near(point, MOST)
-    if (!near.length) return []
+  /** That place first, then the others in the same building. */
+  private stack(i: number): string[] {
     const { lngLat, key } = this.set!
-    // offer a list only where the dots truly overlap: far out one click covers whole streets, close up the icons are wide
-    const [x, y] = lngLat(near[0])
-    return near.filter((i) => Math.abs(lngLat(i)[0] - x) < 2e-5 && Math.abs(lngLat(i)[1] - y) < 2e-5).map(key)
+    const [x, y] = lngLat(i)
+    const near = placesNear(this.set!, x, y, 19, 40, MOST, isShown(this.set!, this.style))
+    const same = near.filter((j) => j !== i && Math.abs(lngLat(j)[0] - x) < 2e-5 && Math.abs(lngLat(j)[1] - y) < 2e-5)
+    return [i, ...same].slice(0, MOST).map(key)
+  }
+
+  /** The places under a click: usually one, or several that share a building. */
+  at(pointer: Pointer): string[] {
+    const hit = this.hit(pointer)
+    return hit ? this.stack(hit.i) : []
   }
 
   /** Shows a hand over dots that can be clicked and reports the one the pointer rests on. Returns the clean-up. */
@@ -78,16 +97,16 @@ export class PlaceDots {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         if (map.getZoom() < this.minZoom) return leave()
-        const hit = this.near(e.lngLat, 1)[0]
-        map.getCanvas().style.cursor = hit === undefined ? '' : 'pointer'
-        const key = hit === undefined ? null : this.set!.key(hit)
+        const hit = this.hit(e)
+        map.getCanvas().style.cursor = hit ? 'pointer' : ''
+        const key = hit ? this.set!.key(hit.i) : null
         if (key === over) return
         leave()
         over = key
-        if (!key) return
+        if (!hit || !key) return
         timer = window.setTimeout(() => {
-          const { x, y } = map.project(this.set!.lngLat(hit))
-          onHover({ key, others: this.at(e.lngLat).length - 1, x, y, gap: dotSize(map.getZoom()) / 2 + 6 })
+          const { x, y } = map.project(this.set!.lngLat(hit.i))
+          onHover({ key, others: this.stack(hit.i).length - 1, x, y, gap: (hit.named ? ICON : dotSize(map.getZoom())) / 2 + 6 })
         }, REST)
       })
     })

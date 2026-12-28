@@ -78,7 +78,7 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
     map.on('zoom', zoomed)
     zoomed()
     map.on('click', (e) => {
-      if (map.getZoom() >= CLOSE) return onPick(dots.at(e.lngLat))
+      if (map.getZoom() >= CLOSE) return onPick(dots.at(e))
       const code = cityAt(e.point)
       const city = code && cities.current.get(code)
       // the mainland only: far-off islands would put the middle of the map in the sea
