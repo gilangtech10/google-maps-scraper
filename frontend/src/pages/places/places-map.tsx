@@ -1,20 +1,18 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { Marker } from 'maplibre-gl'
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { useRing } from '@/components/map/place-card'
+import { MOST, placesAt, trackDots } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api } from '@/lib/api'
-import { placesNear, pointBounds, type PointSet } from '@/lib/geo'
+import { pointBounds, type PointSet } from '@/lib/geo'
 import { num } from '@/lib/format'
 import type { PlaceFilter } from '@/lib/types'
 import { useFilters } from '@/store/filters'
-
-const REACH = 9 // pixels around the pointer
-const MOST = 25
 
 /** Every place that matches the filters, on the map. Shares its filters and detail panel with the table. */
 export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
@@ -33,31 +31,21 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
   const onReady = useCallback(({ map, ink }: MapView) => {
     const layer = new PointsLayer('places', ink.green, ink.orange)
     map.addLayer(layer, belowLabels(map))
-    let frame = 0
-    map.on('mousemove', (e) => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const hit = latest.current && map.getZoom() > 9 && placesNear(latest.current, e.lngLat.lng, e.lngLat.lat, map.getZoom(), REACH, 1).length > 0
-        map.getCanvas().style.cursor = hit ? 'pointer' : ''
-      })
-    })
+    const stop = trackDots(map, () => latest.current, 9)
     map.on('click', (e) => {
       const set = latest.current
       if (!set) return
-      const zoom = map.getZoom()
-      const near = placesNear(set, e.lngLat.lng, e.lngLat.lat, zoom, REACH, MOST)
-      // far out one click covers whole streets, so offer a list only where the dots truly overlap
-      const [x, y] = near.length ? set.lngLat(near[0]) : [0, 0]
-      const same = zoom >= 16 ? near : near.filter((i) => Math.abs(set.lngLat(i)[0] - x) < 2e-5 && Math.abs(set.lngLat(i)[1] - y) < 2e-5)
-      const keys = same.map(set.key)
+      const keys = placesAt(set, e.lngLat.lng, e.lngLat.lat, map.getZoom())
       setStack(keys.length > 1 ? keys : [])
       useFilters.getState().select(keys.length === 1 ? keys[0] : null)
     })
     setView({ map, ink, layer })
-    return () => { cancelAnimationFrame(frame); setView(null) }
+    return () => { stop(); setView(null) }
   }, [])
 
   const fitted = useRef(false)
+  const single = useRef(selected !== null)
+  const cameFor = useRef(selected) // opened to see this one place: start there instead of showing them all
   useEffect(() => {
     latest.current = points.data
     if (!view || !points.data) return
@@ -65,20 +53,19 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
     if (points.isPlaceholderData) return
     setStack([])
     const bounds = pointBounds(points.data)
-    if (bounds) view.map.fitBounds(bounds, { padding: 50, maxZoom: 15, animate: fitted.current })
+    if (bounds && (fitted.current || !single.current)) view.map.fitBounds(bounds, { padding: 50, maxZoom: 15, animate: fitted.current })
     fitted.current = true
   }, [view, points.data, points.isPlaceholderData])
 
   // the selected place, wherever it was picked: here, in the list or in the table
   const place = useQuery({ queryKey: ['places', 'detail', selected], queryFn: () => api.place(selected!), enabled: !!selected }).data
+  useRing(view?.map, selected && place?.key === selected ? place : undefined)
   useEffect(() => {
     if (!view || !selected || place?.key !== selected || place.lng === null || place.lat === null) return
     const at: [number, number] = [place.lng, place.lat]
-    const dot = document.createElement('div')
-    dot.className = 'size-5 rounded-full border-3 border-primary bg-primary/20 ring-2 ring-card'
-    const marker = new Marker({ element: dot }).setLngLat(at).addTo(view.map)
-    if (!view.map.getBounds().contains(at)) view.map.easeTo({ center: at, zoom: Math.max(15, view.map.getZoom()) })
-    return () => { marker.remove() }
+    if (cameFor.current === selected) view.map.jumpTo({ center: at, zoom: 15 })
+    else if (!view.map.getBounds().contains(at)) view.map.easeTo({ center: at, zoom: Math.max(15, view.map.getZoom()) })
+    cameFor.current = null
   }, [view, place, selected])
 
   return (

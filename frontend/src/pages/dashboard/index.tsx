@@ -72,9 +72,9 @@ function Content({ o }: { o: Overview }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="grid border-b lg:grid-cols-[minmax(0,1.7fr)_minmax(21rem,1fr)]">
-        <div className="relative flex h-[26rem] border-r">
+        <div className="relative flex h-[30rem] border-r">
           <Suspense fallback={null}><CoverageMap /></Suspense>
-          <div className="pointer-events-none absolute top-4 left-5">
+          <div className="halo pointer-events-none absolute top-4 left-5">
             <div className="text-5xl font-semibold tracking-tight">{num(o.places)}</div>
             <p className="mt-1 text-sm text-muted-foreground">places in {plural(o.cities_total, 'city', 'cities')}</p>
           </div>

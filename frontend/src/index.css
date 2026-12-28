@@ -183,3 +183,8 @@
 .maplibregl-map .maplibregl-ctrl-attrib a {
   color: inherit;
 }
+.maplibregl-map .maplibregl-cooperative-gesture-screen {
+  background: color-mix(in oklch, var(--background) 70%, transparent);
+  color: var(--foreground);
+  font-size: 1rem;
+}

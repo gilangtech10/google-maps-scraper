@@ -48,7 +48,7 @@ export interface RegionProps {
 
 export function toGeoJson(shapes: Shape[]) {
   const areas: Feature<MultiPolygon, RegionProps>[] = []
-  const labels: Feature<Point, { name: string; size: number; places: number }>[] = []
+  const labels: Feature<Point, { code: string; name: string; size: number; places: number }>[] = []
   for (const s of shapes) {
     const coordinates = s.rings.map((polygon) => polygon.map(unpack))
     const main = coordinates.map((p) => centre(p[0])).reduce((a, b) => (b.area > a.area ? b : a))
@@ -57,7 +57,7 @@ export function toGeoJson(shapes: Shape[]) {
       properties: { code: s.code, name: s.name, places: s.places, scanned: s.villages ? s.scanned / s.villages : 0 },
       geometry: { type: 'MultiPolygon', coordinates },
     })
-    labels.push({ type: 'Feature', properties: { name: s.name, size: main.area, places: s.places }, geometry: { type: 'Point', coordinates: main.at } })
+    labels.push({ type: 'Feature', properties: { code: s.code, name: s.name, size: main.area, places: s.places }, geometry: { type: 'Point', coordinates: main.at } })
   }
   return {
     areas: { type: 'FeatureCollection' as const, features: areas },
