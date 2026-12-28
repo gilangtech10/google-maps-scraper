@@ -18,6 +18,14 @@ export interface TableLayout {
   sizes: Record<string, number>
 }
 
+/** A filter with its sorting, kept under a name. */
+export interface SavedView {
+  name: string
+  filter: PlaceFilter
+  order: string
+  desc: boolean
+}
+
 /** Bytes on disk. */
 export interface StorageUse {
   total: number
@@ -37,6 +45,7 @@ export interface AppSettings {
   fetch_details: boolean
   street_map: boolean
   table: TableLayout | null
+  views: SavedView[]
   message: string // WhatsApp text, with {name}, {category} and {city}
 }
 

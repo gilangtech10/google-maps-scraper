@@ -20,6 +20,7 @@ import type { PlaceFilter } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { EMPTY, useFilters } from '@/store/filters'
 import { FacetPicker } from './facet-picker'
+import { ViewsMenu } from './views-menu'
 
 const LEVELS = ['province', 'city', 'district', 'village'] as const
 const LEVEL_LABEL = { province: 'Province', city: 'City', district: 'District', village: 'Village' }
@@ -50,6 +51,7 @@ export function FilterBar() {
       <JobFilter f={f} patch={patch} />
       {f.box && <Button variant="outline" size="sm" className="border-primary/60" aria-label="Remove the area drawn on the map" onClick={() => patch({ box: undefined })}>Area on map<XIcon data-icon="inline-end" /></Button>}
       {active && <Button variant="ghost" size="sm" onClick={() => replace(EMPTY)}><XIcon data-icon="inline-start" />Clear</Button>}
+      <ViewsMenu />
     </div>
   )
 }

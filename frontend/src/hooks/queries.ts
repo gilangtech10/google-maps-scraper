@@ -46,7 +46,7 @@ export function useChangeLeads() {
 export const useSchedules = () => useQuery({ queryKey: ['schedules'], queryFn: api.schedules })
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system', palette: 'survey', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null, message: '',
+  theme: 'system', palette: 'survey', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null, views: [], message: '',
 }
 export const useSettings = () => useStatus().data?.settings ?? DEFAULT_SETTINGS
 

@@ -35,6 +35,7 @@ A Windows desktop app that collects business data from Google Maps village by vi
   export or delete them.
 - **Storage**: how much disk space the data takes, by part and per place, and two ways to make room. Filters find closed places,
   shared phone numbers and places no scan has seen for a while.
+- **Saved filters** keep a filter and its sorting under a name.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
 - **Schedules**: repeat a scan every day, week or 30 days while the app is open, and see which places are new, have
@@ -123,7 +124,7 @@ Only the rows on screen exist in the page, so scrolling stays smooth at any size
 - [x] Scheduled scans
 - [x] Market analysis
 - [x] One-click installer
-- [x] Storage overview and bulk actions
+- [x] Storage overview, bulk actions and saved filters
 - [ ] Optional AI search
 
 ## Develop

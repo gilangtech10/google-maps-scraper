@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { DotStyle } from '@/lib/dots'
-import type { PlaceFilter } from '@/lib/types'
+import type { PlaceFilter, SavedView } from '@/lib/types'
 
 export const EMPTY: PlaceFilter = { hide_closed: true }
 const LEVELS = ['province', 'city', 'district', 'village'] as const
@@ -21,6 +21,7 @@ interface Filters {
   select: (key: string | null) => void
   pick: (keys: ReadonlySet<string>) => void
   pickAll: () => void
+  open: (v: SavedView) => void
   setView: (view: Filters['view']) => void
   setColour: (colour: Filters['colour']) => void
   setList: (list: boolean) => void
@@ -53,6 +54,7 @@ export const useFilters = create<Filters>((set) => ({
   select: (selected) => set({ selected }),
   pick: (picked) => set({ picked, all: false }),
   pickAll: () => set({ picked: NOTHING.picked, all: true }),
+  open: ({ filter, order, desc }) => set({ filter: { ...EMPTY, ...filter }, order, desc, ...NOTHING }),
   setView: (view) => set({ view }),
   setColour: (colour) => set({ colour }),
   setList: (list) => set({ list }),

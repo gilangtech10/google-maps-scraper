@@ -132,6 +132,13 @@ def switch_demo(body: DemoSwitch, request: Request):
     return {"phase": s.phase, "demo": s.demo}
 
 
+class SavedView(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    filter: PlaceFilter
+    order: str
+    desc: bool
+
+
 class SettingsPatch(BaseModel):
     theme: Literal["light", "dark", "system"] | None = None
     palette: Literal["survey", "ocean", "plum", "sand", "graphite"] | None = None
@@ -142,6 +149,7 @@ class SettingsPatch(BaseModel):
     street_map: bool | None = None
     table: dict | None = None
     message: str | None = Field(None, max_length=1000)
+    views: list[SavedView] | None = Field(None, max_length=50)
 
 
 @router.patch("/settings")

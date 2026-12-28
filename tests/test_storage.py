@@ -105,3 +105,12 @@ def test_add_everything_that_matches_to_leads(client, places, monkeypatch):
     monkeypatch.undo()
     assert client.post("/api/leads/matching", json={}).json() == {"added": 1}
     assert next(x for x in client.get("/api/leads").json() if x["key"] == "0x1:0x1")["lead_stage"] == "won"
+
+
+def test_saved_filters(client):
+    wanted = {"hide_closed": True, "category": "Kafe", "box": [1, 2, 3, 4]}
+    view = {"name": "Cafes", "filter": wanted, "order": "rating", "desc": True}
+    assert client.patch("/api/settings", json={"views": [view]}).json()["views"] == [view]
+    assert client.get("/api/status").json()["settings"]["views"] == [view]
+    assert client.patch("/api/settings", json={"views": [{**view, "name": ""}]}).status_code == 422
+    assert client.patch("/api/settings", json={"views": []}).json()["views"] == []
