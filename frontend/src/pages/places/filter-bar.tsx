@@ -121,10 +121,10 @@ function KindFilter({ f, patch }: Props) {
 }
 
 function RatingFilter({ f, patch }: Props) {
-  const parts = [f.min_rating && `${dec(f.min_rating)}+ stars`, f.min_reviews && `${num(f.min_reviews)}+ reviews`].filter(Boolean)
+  const parts = [f.min_rating && `${dec(f.min_rating)}+ stars`, f.min_reviews && `${num(f.min_reviews)}+ reviews`, f.min_score && `Score ${f.min_score}+`].filter(Boolean)
   return (
     <Popover>
-      <PopoverTrigger asChild><Trigger label={parts.join(', ') || 'Rating'} active={parts.length > 0} /></PopoverTrigger>
+      <PopoverTrigger asChild><Trigger label={parts.join(', ') || 'Rating and score'} active={parts.length > 0} /></PopoverTrigger>
       <PopoverContent align="start" className="w-72">
         <FieldGroup>
           <Field>
@@ -137,6 +137,12 @@ function RatingFilter({ f, patch }: Props) {
             <FieldLabel htmlFor="min-reviews">Minimum reviews</FieldLabel>
             <Input id="min-reviews" type="number" min={0} inputMode="numeric" placeholder="Any" value={f.min_reviews ?? ''}
               onChange={(e) => patch({ min_reviews: Math.max(0, Math.floor(Number(e.target.value))) || undefined })} />
+          </Field>
+          <Field>
+            <FieldLabel id="min-score" className="justify-between">
+              Minimum lead score <span className="tabular-nums">{f.min_score || 'Any'}</span>
+            </FieldLabel>
+            <Slider aria-labelledby="min-score" min={0} max={100} step={5} value={[f.min_score ?? 0]} onValueChange={([v]) => patch({ min_score: v })} />
           </Field>
         </FieldGroup>
       </PopoverContent>

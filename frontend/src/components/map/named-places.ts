@@ -58,9 +58,9 @@ export class NamedPlaces {
     })
   }
 
-  private image(kind: number, group: number) {
-    const id = `place-${kind}-${group}`
-    if (!this.map.hasImage(id)) this.map.addImage(id, draw(kind, this.ink.groups[group], this.ink.halo), { pixelRatio: 2 })
+  private image(kind: number, group: number, by: DotStyle['by']) {
+    const id = `place-${by}-${kind}-${group}`
+    if (!this.map.hasImage(id)) this.map.addImage(id, draw(kind, this.ink.groups[by][group], this.ink.halo), { pixelRatio: 2 })
     return id
   }
 
@@ -71,14 +71,14 @@ export class NamedPlaces {
     const b = this.map.getBounds()
     const [dx, dy] = [(b.getEast() - b.getWest()) * 0.15, (b.getNorth() - b.getSouth()) * 0.15] // some extra, for while the map moves
     const chosen = !set || zoom < FROM ? []
-      : standouts(set, [b.getWest() - dx, b.getSouth() - dy, b.getEast() + dx, b.getNorth() + dy], zoom, set.busy, CELL, MOST, isShown(set, style))
+      : standouts(set, [b.getWest() - dx, b.getSouth() - dy, b.getEast() + dx, b.getNorth() + dy], zoom, style.by === 'score' ? set.scores : set.busy, CELL, MOST, isShown(set, style))
     const show = () => this.map.getSource<GeoJSONSource>(LAYER)?.setData({
       type: 'FeatureCollection',
       features: chosen.map((i, rank) => {
         const key = set!.key(i)
         return {
           type: 'Feature', geometry: { type: 'Point', coordinates: set!.lngLat(i) },
-          properties: { i, key, rank, name: this.names.get(key) ?? '', icon: this.image(set!.kinds[i], groupOf(set!.kinds[i], style)) },
+          properties: { i, key, rank, name: this.names.get(key) ?? '', icon: this.image(set!.kinds[i], groupOf(set!.kinds[i], set!.scores[i], style), style.by) },
         }
       }),
     })

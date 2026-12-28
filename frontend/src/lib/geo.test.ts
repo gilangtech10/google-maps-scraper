@@ -8,15 +8,14 @@ const square: Shape = {
 }
 
 function pack(points: [number, number, bigint, bigint][]) {
-  const view = new DataView(new ArrayBuffer(8 + points.length * 26))
+  const view = new DataView(new ArrayBuffer(8 + points.length * 27))
   view.setUint32(0, points.length, true)
   points.forEach(([lng, lat, a, b], i) => {
     view.setInt32(8 + i * 8, Math.round(lng * 1e6), true)
     view.setInt32(12 + i * 8, Math.round(lat * 1e6), true)
     view.setBigUint64(8 + points.length * 8 + i * 16, a)
     view.setBigUint64(16 + points.length * 8 + i * 16, b)
-    view.setUint8(8 + points.length * 24 + i * 2, i % 8)
-    view.setUint8(9 + points.length * 24 + i * 2, 100 + i)
+    ;[i % 8, 100 + i, 50 + i].forEach((v, j) => view.setUint8(8 + points.length * 24 + i * 3 + j, v % 256))
   })
   return view.buffer
 }
@@ -57,6 +56,7 @@ describe('places as points', () => {
     expect(set.key(1)).toBe('0x1:0x2')
     expect([...set.kinds]).toEqual([0, 1, 2])
     expect([...set.busy]).toEqual([100, 101, 102])
+    expect([...set.scores]).toEqual([50, 51, 52])
   })
   it('finds places near a click, nearest first, by screen distance', () => {
     expect(placesNear(set, 106.80009, -6.2, 15, 10)).toEqual([1, 0])

@@ -59,6 +59,7 @@ class PlaceFilter(BaseModel):
     category: str | None = None
     min_rating: float | None = Field(None, ge=0, le=5)
     min_reviews: int | None = Field(None, ge=0)
+    min_score: int | None = Field(None, ge=0, le=100)
     has_phone: bool = False
     has_email: bool = False
     website: Literal["yes", "no"] | None = None
@@ -71,8 +72,8 @@ class PlaceFilter(BaseModel):
     def to_db(self) -> dict:
         f = {"cari": (self.search or "").strip(), "job_id": self.job_id, "provinsi": self.province,
              "kota": self.city, "kecamatan": self.district, "kelurahan": self.village, "kategori": self.category,
-             "rating_min": self.min_rating, "ulasan_min": self.min_reviews, "ada_telepon": self.has_phone,
-             "ada_email": self.has_email, "ada_website": self.website == "yes",
+             "rating_min": self.min_rating, "ulasan_min": self.min_reviews, "skor_min": self.min_score,
+             "ada_telepon": self.has_phone, "ada_email": self.has_email, "ada_website": self.website == "yes",
              "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed,
              "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead],
              "sembunyikan_jenis": self.hide_kinds}
@@ -481,7 +482,7 @@ def count_places(body: PlaceFilter, request: Request):
 
 @router.post("/places/points")
 def place_points(body: PlaceFilter, request: Request):
-    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys, 2-byte traits."""
+    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys, 3-byte traits."""
     with ready(request).pool.connection() as conn:
         coords, keys, traits = db.map_points(conn, body.to_db())
     swapped = array("i", coords)

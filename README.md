@@ -28,7 +28,7 @@ A Windows desktop app that collects business data from Google Maps village by vi
   opening hours, prices and top reviews, and looks for an email on the website.
 - **Maps you can read**: dots are coloured by kind of business, and closer in the busiest places get an icon and their name.
   Point at one for its photo, rating, whether it is open right now, and how to reach it.
-  Click a colour in the legend to hide that kind, in the table and exports too.
+  Click a colour in the legend to hide that kind, in the table and exports too, or colour the map by lead score instead.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
 - **Schedules**: repeat a scan every day, week or 30 days while the app is open, and see which places are new, have

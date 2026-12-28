@@ -2,8 +2,8 @@ import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { DotLegend } from '@/components/map/dot-legend'
 import { HoverCard } from '@/components/map/hover-card'
-import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
 import { MOST, PlaceDots } from '@/components/map/place-dots'
 import { Button } from '@/components/ui/button'
@@ -22,8 +22,10 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
   const [view, setView] = useState<(MapView & { dots: PlaceDots }) | null>(null)
   // what the legend hides is hidden right here, without loading the places again
   const hide = useFilters((s) => s.filter.hide_kinds) ?? NONE
-  const style = useMemo(() => ({ hide }), [hide])
-  const filter = useMemo(() => ({ ...all, hide_kinds: undefined }), [all])
+  const min = useFilters((s) => s.filter.min_score) ?? 0
+  const by = useFilters((s) => s.colour)
+  const style = useMemo(() => ({ by, hide, min }), [by, hide, min])
+  const filter = useMemo(() => ({ ...all, hide_kinds: undefined, min_score: undefined }), [all])
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
   const points = useQuery({
@@ -78,7 +80,12 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
       {points.data?.count === 0 && !points.isFetching && (
         <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
       )}
-      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend style={style} onChange={(s) => useFilters.getState().patch({ hide_kinds: s.hide })} /></div>
+      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2">
+        <DotLegend scores style={style} onChange={(s) => {
+          if (s.by !== by) useFilters.getState().setColour(s.by)
+          else useFilters.getState().patch({ hide_kinds: s.hide, min_score: s.min })
+        }} />
+      </div>
       <HoverCard dots={view?.dots} />
       {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
     </MapCanvas>

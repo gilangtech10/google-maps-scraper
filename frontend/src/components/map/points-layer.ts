@@ -1,5 +1,6 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map } from 'maplibre-gl'
 import { type DotStyle, EVERYTHING, groupOf } from '@/lib/dots'
+import type { PointSet } from '@/lib/geo'
 import type { Ink } from './basemap'
 
 const VERTEX = `#version 300 es
@@ -9,12 +10,12 @@ in float a_group;
 uniform mat4 u_matrix;
 uniform vec4 u_centre;
 uniform vec3 u_color, u_groups[4];
-uniform float u_size, u_now, u_detail;
+uniform float u_size, u_now, u_detail, u_only;
 out float v_fresh;
 out float v_size;
 out vec3 v_color;
 void main() {
-  if (a_group > 3.5) { // hidden
+  if (a_group > 3.5 || (u_only >= 0.0 && a_group != u_only)) { // hidden, or another turn's
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
@@ -55,7 +56,7 @@ export const dotSize = (zoom: number) => (zoom < 11 ? between(zoom, 4, 1.6, 11, 
 /**
  * Draws places straight from one GPU buffer: a million of them pan and zoom smoothly, and far out
  * the overlapping see-through dots add up to a density map. Closer in they take the colour of their
- * kind. New places start large and orange.
+ * kind, or of their lead score. New places start large and orange.
  */
 export class PointsLayer implements CustomLayerInterface {
   readonly type = 'custom' as const
@@ -67,7 +68,8 @@ export class PointsLayer implements CustomLayerInterface {
   private uniform: Record<string, WebGLUniformLocation | null> = {}
   private positions: Float32Array<ArrayBufferLike> = new Float32Array(0)
   private born = new Float32Array(0)
-  private kinds = new Uint8Array(0)
+  private kinds: Uint8Array = new Uint8Array(0)
+  private scores: Uint8Array = new Uint8Array(0)
   private groups = new Float32Array(0)
   private style = EVERYTHING
   private count = 0
@@ -77,20 +79,21 @@ export class PointsLayer implements CustomLayerInterface {
   private color: [number, number, number]
   private fresh: [number, number, number]
   private edge: [number, number, number]
-  private palette: number[]
+  private palettes: Record<DotStyle['by'], number[]>
 
   constructor(id: string, ink: Ink) {
     this.id = id
     this.color = rgb(ink.green)
     this.fresh = rgb(ink.orange)
     this.edge = rgb(ink.halo)
-    this.palette = ink.groups.flatMap(rgb)
+    this.palettes = { kind: ink.groups.kind.flatMap(rgb), score: ink.groups.score.flatMap(rgb) }
   }
 
-  set(positions: Float32Array, kinds: ArrayLike<number>) {
+  set({ positions, kinds, scores }: Pick<PointSet, 'positions' | 'kinds' | 'scores'>) {
     this.positions = positions
     this.count = positions.length / 4
-    this.kinds = Uint8Array.from(kinds)
+    this.kinds = kinds
+    this.scores = scores
     this.born = new Float32Array(this.count).fill(LONG_AGO)
     this.groups = new Float32Array(this.count)
     this.group(0)
@@ -106,21 +109,24 @@ export class PointsLayer implements CustomLayerInterface {
   }
 
   private group(from: number) {
-    for (let i = from; i < this.count; i++) this.groups[i] = groupOf(this.kinds[i], this.style)
+    for (let i = from; i < this.count; i++) this.groups[i] = groupOf(this.kinds[i], this.scores[i], this.style)
   }
 
+  /** New places, of which the lead score is not known yet. */
   add(positions: Float32Array, kinds: ArrayLike<number>) {
     const total = this.count + positions.length / 4
     if (total * 4 > this.positions.length) {
       const room = Math.max(1024, total * 2)
-      const [p, b, k, g] = [new Float32Array(room * 4), new Float32Array(room), new Uint8Array(room), new Float32Array(room)]
+      const [p, b, g, k, s] = [new Float32Array(room * 4), new Float32Array(room), new Float32Array(room), new Uint8Array(room), new Uint8Array(room)]
       p.set(this.positions.subarray(0, this.count * 4))
       b.set(this.born.subarray(0, this.count))
       k.set(this.kinds.subarray(0, this.count))
+      s.set(this.scores.subarray(0, this.count))
       g.set(this.groups.subarray(0, this.count))
       this.positions = p
       this.born = b
       this.kinds = k
+      this.scores = s
       this.groups = g
     }
     this.positions.set(positions, this.count * 4)
@@ -147,7 +153,7 @@ export class PointsLayer implements CustomLayerInterface {
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'Shader error')
     this.program = program
-    for (const name of ['u_matrix', 'u_centre', 'u_size', 'u_now', 'u_color', 'u_fresh', 'u_alpha', 'u_groups', 'u_detail', 'u_edge', 'u_ring']) this.uniform[name] = gl.getUniformLocation(program, name)
+    for (const name of ['u_matrix', 'u_centre', 'u_size', 'u_now', 'u_color', 'u_fresh', 'u_alpha', 'u_groups', 'u_detail', 'u_edge', 'u_ring', 'u_only']) this.uniform[name] = gl.getUniformLocation(program, name)
     this.vao = gl.createVertexArray()
     this.buffers = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer()]
     this.step = 0
@@ -201,8 +207,8 @@ export class PointsLayer implements CustomLayerInterface {
     gl.uniform4f(this.uniform.u_centre, hx, hy, x - hx, y - hy)
     gl.uniform1f(this.uniform.u_size, devicePixelRatio * dotSize(zoom))
     gl.uniform1f(this.uniform.u_ring, devicePixelRatio * between(zoom, 11, 0, 14, 1.5))
-    gl.uniform1f(this.uniform.u_detail, between(zoom, 9, 0, 11.5, 1))
-    gl.uniform3fv(this.uniform.u_groups, this.palette)
+    gl.uniform1f(this.uniform.u_detail, this.style.by === 'score' ? 1 : between(zoom, 9, 0, 11.5, 1))
+    gl.uniform3fv(this.uniform.u_groups, this.palettes[this.style.by])
     gl.uniform3fv(this.uniform.u_edge, this.edge)
     gl.uniform1f(this.uniform.u_now, now)
     gl.uniform3fv(this.uniform.u_color, this.color)
@@ -212,7 +218,11 @@ export class PointsLayer implements CustomLayerInterface {
     const step = zoom < 10 && this.map.isMoving() ? Math.min(15, Math.ceil(this.count / SMOOTH)) : 1
     gl.bindVertexArray(this.vao!)
     this.stride(gl, step)
-    gl.drawArrays(gl.POINTS, 0, Math.floor(this.count / step))
+    // the best leads are drawn last, so nothing covers them
+    for (const only of this.style.by === 'score' ? [3, 2, 1, 0] : [-1]) {
+      gl.uniform1f(this.uniform.u_only, only)
+      gl.drawArrays(gl.POINTS, 0, Math.floor(this.count / step))
+    }
     gl.bindVertexArray(null)
     if (now - this.newest < 2.6) this.map.triggerRepaint()
   }

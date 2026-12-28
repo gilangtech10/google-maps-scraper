@@ -40,7 +40,7 @@ export class PlaceDots {
   private rename = () => void this.named.update(this.set, this.style)
 
   load(set: PointSet) {
-    this.layer.set(set.positions, set.kinds)
+    this.layer.set(set)
     this.identify(set)
   }
 

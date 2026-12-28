@@ -1,5 +1,6 @@
 import type { FeatureCollection } from 'geojson'
 import type { LayerSpecification, Map, StyleSpecification } from 'maplibre-gl'
+import { BANDS, type DotStyle } from '@/lib/dots'
 import { FAMILIES } from '@/lib/kinds'
 import { PALETTES, retint } from '@/lib/palette'
 import type { Palette } from '@/lib/types'
@@ -20,13 +21,13 @@ const INK = {
 const FIRST_LABEL = 'road-name'
 /** The layer to put data under, so street and town names stay readable. */
 export const belowLabels = (map: Map) => (map.getLayer(FIRST_LABEL) ? FIRST_LABEL : undefined)
-export type Ink = (typeof INK)['dark'] & { groups: string[] }
+export type Ink = (typeof INK)['dark'] & { groups: Record<DotStyle['by'], string[]> }
 
 /** The map's colours in the chosen palette: land, sea and labels follow the greys of the app. */
 export function inkOf(theme: 'light' | 'dark', palette: Palette): Ink {
   const { shift, tint, [theme]: colours } = PALETTES[palette]
   const ink = Object.fromEntries(Object.entries(INK[theme]).map(([k, hex]) => [k, retint(hex, shift, tint)])) as (typeof INK)['dark']
-  return { ...ink, green: colours.data, orange: colours.accent, groups: FAMILIES.map((f) => f[theme]) }
+  return { ...ink, green: colours.data, orange: colours.accent, groups: { kind: FAMILIES.map((f) => f[theme]), score: BANDS.map((b) => b[theme]) } }
 }
 
 const width = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops] as never

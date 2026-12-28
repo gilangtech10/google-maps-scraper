@@ -169,6 +169,7 @@ export interface PlaceFilter {
   category?: string
   min_rating?: number
   min_reviews?: number
+  min_score?: number
   has_phone?: boolean
   has_email?: boolean
   website?: 'yes' | 'no'

@@ -104,6 +104,7 @@ export interface PointSet {
   positions: Float32Array // x, y, fine x, fine y per place
   kinds: Uint8Array // see lib/kinds.ts
   busy: Uint8Array // 0–255, how many reviews on a logarithmic scale
+  scores: Uint8Array // lead score, 0–100
   lngLat: (i: number) => [number, number]
   key: (i: number) => string
 }
@@ -112,17 +113,18 @@ export function decodePoints(buffer: ArrayBuffer): PointSet {
   const count = new Uint32Array(buffer, 0, 1)[0]
   const coords = new Int32Array(buffer, 8, count * 2)
   const keys = new DataView(buffer, 8 + count * 8)
-  const traits = new Uint8Array(buffer, 8 + count * 24, count * 2)
-  const [kinds, busy] = [new Uint8Array(count), new Uint8Array(count)]
+  const traits = new Uint8Array(buffer, 8 + count * 24, count * 3)
+  const [kinds, busy, scores] = [new Uint8Array(count), new Uint8Array(count), new Uint8Array(count)]
   for (let i = 0; i < count; i++) {
-    kinds[i] = traits[2 * i]
-    busy[i] = traits[2 * i + 1]
+    kinds[i] = traits[3 * i]
+    busy[i] = traits[3 * i + 1]
+    scores[i] = traits[3 * i + 2]
   }
   const lngLat = (i: number): [number, number] => [coords[2 * i] / 1e6, coords[2 * i + 1] / 1e6]
   const positions = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) project(coords[2 * i] / 1e6, coords[2 * i + 1] / 1e6, positions, i * 4)
   const hex = (at: number) => keys.getBigUint64(at).toString(16)
-  return { count, positions, kinds, busy, lngLat, key: (i) => `0x${hex(i * 16)}:0x${hex(i * 16 + 8)}` }
+  return { count, positions, kinds, busy, scores, lngLat, key: (i) => `0x${hex(i * 16)}:0x${hex(i * 16 + 8)}` }
 }
 
 /** Every place within `radius` pixels of a point, nearest first. Fast enough to scan a million on each click. */

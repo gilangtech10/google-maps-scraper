@@ -123,9 +123,9 @@ def test_every_point_carries_its_kind(client, services, places):
             make_place(3, kategori_utama=None, kategori=[])])
     with services.pool.connection() as conn:
         coords, keys, found = db.map_points(conn, {"cari": "Place"})
-    by_key = {int.from_bytes(keys[16 * i:16 * i + 8]): tuple(found[2 * i:2 * i + 2]) for i in range(3)}
-    # the second byte grows with the number of reviews: 10, 20 and 30 of them
-    assert by_key == {1: (kinds.FOOD, 47), 2: (kinds.STAY, 60), 3: (kinds.OTHER, 68)} and len(coords) == 24
+    by_key = {int.from_bytes(keys[16 * i:16 * i + 8]): tuple(found[3 * i:3 * i + 3]) for i in range(3)}
+    # the second byte grows with the number of reviews: 10, 20 and 30 of them; the third is the lead score
+    assert by_key == {1: (kinds.FOOD, 47, 59), 2: (kinds.STAY, 60, 61), 3: (kinds.OTHER, 68, 61)} and len(coords) == 24
 
 
 def test_cards_keep_the_order_they_were_asked_in(client, places):
@@ -148,4 +148,5 @@ def test_kinds_can_be_hidden_everywhere(client, places):
     assert left() == ["Place 1", "Place 2", "Place 3"]
     assert left(kinds.STAY) == ["Place 1", "Place 3"]
     assert left(kinds.OTHER, kinds.FOOD) == ["Place 2"]
+    assert client.post("/api/places/count", json={"min_score": 60}).json()["count"] == 2
     assert client.post("/api/places/count", json={"hide_kinds": [9]}).status_code == 422

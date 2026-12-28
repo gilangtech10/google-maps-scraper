@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { DotLegend } from '@/components/map/dot-legend'
 import { HoverCard } from '@/components/map/hover-card'
-import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
 import { PlaceDots } from '@/components/map/place-dots'
 import { addRegions, setRegions, trackHover } from '@/components/map/region-layers'
@@ -95,7 +95,7 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
   return (
     <MapCanvas label="Map of the villages in this job" bounds={bounds} onReady={onReady}>
       <HoverCard dots={view?.dots} />
-      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend style={style} onChange={setStyle} /></div>
+      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><DotLegend style={style} onChange={setStyle} /></div>
       {area && (
         <div className="pointer-events-none absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">
           <div className="font-medium">{area.name}</div>

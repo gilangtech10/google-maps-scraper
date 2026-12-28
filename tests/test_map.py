@@ -35,7 +35,7 @@ def test_points_are_compact_and_filtered(client, places):
     def points(**f):
         r = client.post("/api/places/points", json=f)
         n = struct.unpack_from("<I", r.content)[0]
-        assert len(r.content) == 8 + n * 26
+        assert len(r.content) == 8 + n * 27
         coords = struct.unpack_from(f"<{2 * n}i", r.content, 8)
         keys = struct.unpack_from(f">{2 * n}Q", r.content, 8 + 8 * n)
         return {f"0x{keys[2 * i]:x}:0x{keys[2 * i + 1]:x}": coords[2 * i:2 * i + 2] for i in range(n)}

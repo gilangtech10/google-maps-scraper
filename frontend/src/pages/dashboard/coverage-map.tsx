@@ -4,8 +4,8 @@ import type { PointLike } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { DotLegend } from '@/components/map/dot-legend'
 import { HoverCard } from '@/components/map/hover-card'
-import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
 import { PlaceDots } from '@/components/map/place-dots'
 import { addRegions, setRegions } from '@/components/map/region-layers'
@@ -125,7 +125,7 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
           </div>
         )}
         {city && zoom.dots && <div className="my-2 border-t" />}
-        {zoom.dots ? <KindLegend style={style} onChange={setStyle} /> : !city && (
+        {zoom.dots ? <div className="pointer-events-auto"><DotLegend scores style={style} onChange={(s) => setStyle(s.by === style.by ? s : { ...EVERYTHING, by: s.by })} /></div> : !city && (
           <div className="flex items-center gap-2">
             Places per city
             {[oneDigit(most / 20), most].map((n) => (
