@@ -1,10 +1,12 @@
 import type { FeatureCollection } from 'geojson'
 import type { LayerSpecification, Map, StyleSpecification } from 'maplibre-gl'
+import { PALETTES, retint } from '@/lib/palette'
+import type { Palette } from '@/lib/types'
 
 const STREETS = 'https://tiles.openfreemap.org/planet'
 export const FONT = ['Geist Variable', 'sans-serif']
 
-export const INK = {
+const INK = {
   light: {
     sea: '#d3e2de', land: '#f4f7f4', wood: '#e6eee5', building: '#e7ece8', road: '#ffffff', major: '#ffffff', casing: '#d8e1db',
     line: '#9db3a8', label: '#51665c', halo: '#f7faf8', green: '#1f8a62', orange: '#c2501c', outline: '#7c968a',
@@ -18,6 +20,13 @@ const FIRST_LABEL = 'road-name'
 /** The layer to put data under, so street and town names stay readable. */
 export const belowLabels = (map: Map) => (map.getLayer(FIRST_LABEL) ? FIRST_LABEL : undefined)
 export type Ink = (typeof INK)['dark']
+
+/** The map's colours in the chosen palette: land, sea and labels follow the greys of the app. */
+export function inkOf(theme: 'light' | 'dark', palette: Palette): Ink {
+  const { shift, tint, [theme]: colours } = PALETTES[palette]
+  const ink = Object.fromEntries(Object.entries(INK[theme]).map(([k, hex]) => [k, retint(hex, shift, tint)])) as Ink
+  return { ...ink, green: colours.data, orange: colours.accent }
+}
 
 const width = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops] as never
 const ofClass = (...names: string[]) => ['match', ['get', 'class'], names, true, false] as never

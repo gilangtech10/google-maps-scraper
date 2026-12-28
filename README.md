@@ -26,6 +26,7 @@ A Windows desktop app that collects business data from Google Maps village by vi
 - **Jobs**: stop at any time and resume where you left off. Jobs queue up behind each other.
 - **Demo mode**: one switch fills a separate database with invented places and lets you run real-looking scans
   without contacting Google.
+- **Five colour palettes**, each in light and dark. The maps follow along.
 - **Ctrl K** jumps to any page or region.
 
 | | |

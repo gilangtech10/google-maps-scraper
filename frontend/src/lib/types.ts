@@ -3,6 +3,7 @@ export type JobMode = 'full_scan' | 'keyword' | 'details' | 'emails'
 export type JobStatus = 'pending' | 'running' | 'paused' | 'completed' | 'failed'
 export type AreaStatus = 'pending' | 'running' | 'saturated' | 'completed'
 export type Theme = 'light' | 'dark' | 'system'
+export type Palette = 'survey' | 'ocean' | 'plum' | 'sand' | 'graphite'
 
 export interface RunnerState {
   job_id: number | null
@@ -19,6 +20,7 @@ export interface TableLayout {
 
 export interface AppSettings {
   theme: Theme
+  palette: Palette
   speed: string
   depth: string
   find_emails: boolean

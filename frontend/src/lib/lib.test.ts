@@ -6,6 +6,7 @@ import { contourPaths } from './contours'
 import { estimate, parseKeywords } from './estimate'
 import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, whatsappUrl } from './format'
 import { byStage, isDue } from './leads'
+import { PALETTES, retint } from './palette'
 import type { Lead } from './types'
 
 describe('formatting', () => {
@@ -24,6 +25,30 @@ describe('formatting', () => {
     expect(safeUrl('javascript:alert(1)')).toBeUndefined()
     expect(safeUrl('https://a.id')).toBe('https://a.id')
     expect(prettyUrl('https://www.a.id/x/')).toBe('a.id/x')
+  })
+})
+
+describe('palettes', () => {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  it('turns the greys of the map without changing how light they are', () => {
+    expect(retint('#14201c', 0, 1)).toBe('#14201c')
+    expect(retint('#51665c', 360, 1.0001)).toBe('#51665c')
+    const [r, g, b] = [1, 3, 5].map((i) => retint('#51665c', 0, 0).slice(i, i + 2))
+    expect([r, g]).toEqual([g, b])
+    expect(contrast(retint('#51665c', 150, 1.4), '#51665c')).toBeLessThan(1.15)
+  })
+  it('keeps button text readable', () => {
+    for (const p of Object.values(PALETTES)) {
+      expect(contrast(p.light.accent, '#fdfbf8')).toBeGreaterThan(4.5)
+      expect(contrast(p.dark.accent, '#1f1108')).toBeGreaterThan(4.5)
+    }
   })
 })
 

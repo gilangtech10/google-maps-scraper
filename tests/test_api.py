@@ -109,6 +109,8 @@ def test_export_edge_cases(client, places):
 
 def test_settings_are_validated_and_saved(client, services):
     assert client.patch("/api/settings", json={"speed": "Warp"}).status_code == 422
+    assert client.patch("/api/settings", json={"palette": "neon"}).status_code == 422
+    assert client.patch("/api/settings", json={"palette": "ocean"}).json()["palette"] == "ocean"
     assert client.patch("/api/settings", json={"speed": "Safe", "theme": "dark"}).json()["theme"] == "dark"
     assert services.runner.state()["speed"] == "Safe"
     from backend.settings import Settings

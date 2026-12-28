@@ -6,7 +6,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
 import { num } from '@/lib/format'
-import type { Theme } from '@/lib/types'
+import { PALETTE_KEYS, PALETTES } from '@/lib/palette'
+import { useResolvedTheme } from '@/lib/theme'
+import type { Palette, Theme } from '@/lib/types'
 import { useLive } from '@/store/live'
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -24,6 +26,7 @@ export function SettingsPage() {
   const stats = useStats()
   const save = useSaveSettings()
   const switchDemo = useSwitchDemo()
+  const mode = useResolvedTheme()
   const running = useLive((s) => s.runner.job_id !== null)
   if (!status) return null
   const { settings, database: d } = status
@@ -37,6 +40,20 @@ export function SettingsPage() {
               <ToggleGroupItem value="light">Light</ToggleGroupItem>
               <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
               <ToggleGroupItem value="system">Match Windows</ToggleGroupItem>
+            </ToggleGroup>
+          </Row>
+          <Separator />
+          <Row title="Colours">
+            <ToggleGroup type="single" variant="outline" value={settings.palette} aria-label="Colours" onValueChange={(v) => v && save({ palette: v as Palette })}>
+              {PALETTE_KEYS.map((k) => {
+                const { accent, data } = PALETTES[k][mode]
+                return (
+                  <ToggleGroupItem key={k} value={k}>
+                    <span aria-hidden="true" className="size-3.5 rounded-full border" style={{ background: `linear-gradient(135deg, ${data} 50%, ${accent} 50%)` }} />
+                    {PALETTES[k].label}
+                  </ToggleGroupItem>
+                )
+              })}
             </ToggleGroup>
           </Row>
           <Separator />

@@ -6,9 +6,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSettings } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { type Bounds, INDONESIA, toGeoJson } from '@/lib/geo'
-import { useResolvedTheme } from '@/lib/theme'
+import { usePalette, useResolvedTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { basemap, INK, type Ink } from './basemap'
+import { basemap, type Ink, inkOf } from './basemap'
 
 setWorkerUrl(workerUrl)
 
@@ -34,6 +34,7 @@ interface Props {
 export function MapCanvas({ streets: wanted = true, labels = true, bounds = INDONESIA, padding = 24, options, className, label, onReady, children }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const theme = useResolvedTheme()
+  const palette = usePalette()
   const streets = useSettings().street_map && wanted
   const camera = useRef<Pick<MapOptions, 'center' | 'zoom'> | null>(null)
   const ready = useRef(onReady)
@@ -48,7 +49,7 @@ export function MapCanvas({ streets: wanted = true, labels = true, bounds = INDO
 
   useEffect(() => {
     if (!box.current || !provinces) return
-    const ink = INK[theme]
+    const ink = inkOf(theme, palette)
     let map: Map
     try {
       map = new Map({
@@ -87,7 +88,7 @@ export function MapCanvas({ streets: wanted = true, labels = true, bounds = INDO
       cleanUp?.()
       map.remove()
     }
-  }, [theme, provinces, streets, labels, options])
+  }, [theme, palette, provinces, streets, labels, options])
 
   return (
     <div className={cn('relative min-h-0 min-w-0 flex-1 overflow-hidden', className)}>

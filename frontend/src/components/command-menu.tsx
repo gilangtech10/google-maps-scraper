@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { MapPinIcon, MoonIcon, SquareIcon, SunIcon } from 'lucide-react'
+import { MapPinIcon, MoonIcon, PaletteIcon, SquareIcon, SunIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { NAV } from '@/components/sidebar'
@@ -9,7 +9,8 @@ import {
 import { showError, useSaveSettings } from '@/hooks/queries'
 import { useDebounced } from '@/hooks/use-debounced'
 import { api } from '@/lib/api'
-import { useResolvedTheme } from '@/lib/theme'
+import { PALETTE_KEYS, PALETTES } from '@/lib/palette'
+import { usePalette, useResolvedTheme } from '@/lib/theme'
 import { useFilters } from '@/store/filters'
 import { useLive } from '@/store/live'
 import { useSelection } from '@/store/selection'
@@ -18,6 +19,7 @@ import { useSelection } from '@/store/selection'
 export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()
   const theme = useResolvedTheme()
+  const palette = usePalette()
   const save = useSaveSettings()
   const running = useLive((s) => s.runner.job_id !== null)
   const [text, setText] = useState('')
@@ -48,6 +50,8 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
   const pages = NAV.filter((n) => match(n.label))
   const next = theme === 'dark' ? 'light' : 'dark'
   const themeLabel = `Switch to ${next} theme`
+  const paletteLabel = (k: (typeof PALETTE_KEYS)[number]) => `Use ${PALETTES[k].label} colours`
+  const palettes = text.trim() ? PALETTE_KEYS.filter((k) => k !== palette && match(paletteLabel(k))) : []
   const showStop = running && match('Stop the running job')
   const hits = q.length >= 2 ? (regions.data ?? []).slice(0, 8) : []
 
@@ -98,6 +102,9 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                   {next === 'dark' ? <MoonIcon /> : <SunIcon />}{themeLabel}
                 </CommandItem>
               )}
+              {palettes.map((k) => (
+                <CommandItem key={k} value={`palette-${k}`} onSelect={run(() => save({ palette: k }))}><PaletteIcon />{paletteLabel(k)}</CommandItem>
+              ))}
             </CommandGroup>
           )}
         </CommandList>

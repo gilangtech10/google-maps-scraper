@@ -110,6 +110,7 @@ def switch_demo(body: DemoSwitch, request: Request):
 
 class SettingsPatch(BaseModel):
     theme: Literal["light", "dark", "system"] | None = None
+    palette: Literal["survey", "ocean", "plum", "sand", "graphite"] | None = None
     speed: str | None = None
     depth: str | None = None
     find_emails: bool | None = None

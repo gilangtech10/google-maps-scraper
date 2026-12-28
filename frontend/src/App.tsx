@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { showError, useStatus } from '@/hooks/queries'
 import { useEvents } from '@/hooks/use-events'
 import { api } from '@/lib/api'
-import { setTheme } from '@/lib/theme'
+import { setPalette, setTheme } from '@/lib/theme'
 import type { Status } from '@/lib/types'
 import { DashboardPage } from '@/pages/dashboard'
 import { JobsPage } from '@/pages/jobs'
@@ -26,10 +26,13 @@ import { useLive } from '@/store/live'
 export function App() {
   useEvents()
   const status = useStatus()
-  const theme = status.data?.settings.theme
+  const { theme, palette } = status.data?.settings ?? {}
   useEffect(() => {
     if (theme) setTheme(theme)
   }, [theme])
+  useEffect(() => {
+    if (palette) setPalette(palette)
+  }, [palette])
   return (
     <>
       {status.data?.phase === 'ready' ? <Shell /> : <Splash status={status.data} />}

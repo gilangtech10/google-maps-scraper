@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
-import { setTheme } from '@/lib/theme'
+import { setPalette, setTheme } from '@/lib/theme'
 import type { AppSettings, LeadPatch, Status } from '@/lib/types'
 
 export const useStatus = () =>
@@ -39,7 +39,7 @@ export function useChangeLeads() {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null,
+  theme: 'system', palette: 'survey', speed: 'Normal', depth: 'Normal', find_emails: true, fetch_details: false, street_map: true, table: null,
 }
 export const useSettings = () => useStatus().data?.settings ?? DEFAULT_SETTINGS
 
@@ -50,6 +50,7 @@ export function useSaveSettings() {
     mutationFn: api.settings,
     onMutate: (patch) => {
       if (patch.theme) setTheme(patch.theme)
+      if (patch.palette) setPalette(patch.palette)
       client.setQueryData<Status>(['status'], (s) => s && { ...s, settings: { ...s.settings, ...patch } })
     },
     onError: (e) => toast.error('Your preference could not be saved', { description: e.message }),
