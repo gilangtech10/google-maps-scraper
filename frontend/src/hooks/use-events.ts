@@ -29,7 +29,7 @@ export function useEvents() {
 
     const handle = (e: LiveEvent) => {
       if (e.type === 'export') {
-        if (e.data.kind === 'restore' && e.data.state === 'done') void client.invalidateQueries()
+        if ((e.data.kind === 'restore' || e.data.kind === 'clean') && e.data.state === 'done') void client.invalidateQueries()
         return onExport(e.data)
       }
       if (e.type === 'schedule') {
@@ -51,7 +51,7 @@ export function useEvents() {
       if (e.type === 'phase' && e.data.phase === 'starting') {
         client.setQueryData<Status>(['status'], (s) => s && { ...s, phase: 'starting' }) // back to the splash screen
         useLive.setState({ ...INITIAL, connected: true })
-        useFilters.setState({ filter: EMPTY, selected: null })
+        useFilters.getState().replace(EMPTY)
         useMarket.setState(EMPTY_MARKET)
         useFinder.setState({ filter: EMPTY_FINDER, selected: null })
         useSelection.getState().clear()
@@ -61,7 +61,7 @@ export function useEvents() {
       if (e.type === 'phase' || e.type === 'snapshot') void client.invalidateQueries({ queryKey: ['status'] })
       if (e.type === 'runner') void client.invalidateQueries({ queryKey: ['jobs'] })
       if (e.type === 'job_finished') {
-        for (const key of ['jobs', 'schedules', 'market', 'regions', 'region-shapes', 'stats', 'overview', 'leads', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
+        for (const key of ['jobs', 'schedules', 'market', 'regions', 'region-shapes', 'stats', 'storage', 'overview', 'leads', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
           void client.invalidateQueries({ queryKey: [key] })
       }
     }

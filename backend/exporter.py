@@ -1,4 +1,4 @@
-"""Background file work: exports to CSV, Excel or GeoJSON, backups and restores."""
+"""Background work with a progress message: exports to CSV, Excel or GeoJSON, backups, restores and clean-ups."""
 
 import csv
 import itertools
@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from . import backup
+from . import backup, storage
 from .core import db
 from .hub import Hub
 from .vocab import BY_KEY, PLACE_STATUS_LABEL, public_value
@@ -138,7 +138,7 @@ class Exporter:
         self._ids = itertools.count(1)
         self._cancel: dict[int, threading.Event] = {}
         self.finished: dict[int, Path] = {}
-        self.restoring = False
+        self.locked = False     # something needs the whole database for itself: no scans now
 
     def start(self, path: Path, fmt: str, db_filter: dict, keys: list[str], order: str, desc: bool,
               total: int) -> int:
@@ -157,16 +157,24 @@ class Exporter:
         return self._launch("backup", path, total, lambda tick: _replace(path, backup.write, tick))
 
     def restore(self, path: Path, total: int, on_data_changed) -> int:
-        def work(tick) -> None:
-            try:
-                backup.restore(path, tick)
-                on_data_changed()
-            finally:
-                self.restoring = False
-        self.restoring = True
-        return self._launch("restore", path, total, work)
+        return self._launch("restore", path, total, self._alone(lambda tick: backup.restore(path, tick), on_data_changed))
 
-    def _launch(self, kind: str, path: Path, total: int, work) -> int:
+    def clean(self, originals: bool, on_data_changed) -> int:
+        """Nothing to count and no way to stop halfway, so its total is 0."""
+        return self._launch("clean", None, 0, self._alone(lambda _tick: storage.clean(originals), on_data_changed))
+
+    def _alone(self, work, on_data_changed):
+        def run(tick):
+            try:
+                result = work(tick)
+                on_data_changed()
+                return result
+            finally:
+                self.locked = False
+        self.locked = True
+        return run
+
+    def _launch(self, kind: str, path: Path | None, total: int, work) -> int:
         eid = next(self._ids)
         self._cancel[eid] = threading.Event()
         threading.Thread(target=self._run, args=(eid, kind, path, total, work), daemon=True, name=f"{kind}-{eid}").start()
@@ -188,12 +196,12 @@ class Exporter:
         while self._cancel and time.monotonic() < end:
             time.sleep(0.05)
 
-    def _run(self, eid: int, kind: str, path: Path, total: int, work) -> None:
+    def _run(self, eid: int, kind: str, path: Path | None, total: int, work) -> None:
         done = 0
 
         def report(state: str, **extra):
             self.hub.publish("export", {"id": eid, "kind": kind, "state": state, "done": done, "total": total,
-                                        "file": path.name, **extra})
+                                        "file": path.name if path else "", **extra})
 
         def tick(rows: int = 1):
             nonlocal done
@@ -205,9 +213,11 @@ class Exporter:
 
         report("running")
         try:
-            work(tick)
-            self.finished[eid] = path
-            report("done", folder=str(path.parent))
+            result = work(tick) or {}
+            if path is not None:
+                self.finished[eid] = path
+                result = {"folder": str(path.parent), "bytes": path.stat().st_size, **result}
+            report("done", **result)
         except Cancelled:
             report("cancelled")
         except Exception as exc:  # noqa: BLE001 - shown to the user

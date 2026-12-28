@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { applyPatch } from '@/store/filters'
+import { applyPatch, useFilters } from '@/store/filters'
 import { INITIAL, reduce } from '@/store/live'
 import { tally, tickOf } from '@/store/selection'
 import { contourPaths } from './contours'
 import { estimate, parseKeywords } from './estimate'
-import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, upcoming, whatsappUrl } from './format'
+import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, size, today, upcoming, whatsappUrl } from './format'
 import { byStage, chatUrl, isDue } from './leads'
 import { sortRows } from './market'
 import { PALETTES, retint } from './palette'
@@ -15,6 +15,9 @@ describe('formatting', () => {
     expect(num(1116066)).toBe('1.116.066')
     expect(compact(9999)).toBe('9.999')
     expect(compact(1116066)).toBe('1,1M')
+  })
+  it('describes sizes', () => {
+    expect([size(0), size(900), size(1536), size(878_706_688), size(1024 ** 3 - 1), size(2.4 * 1024 ** 3)]).toEqual(['0 bytes', '900 bytes', '1,5 KB', '838 MB', '1,0 GB', '2,4 GB'])
   })
   it('describes time', () => {
     expect([duration(59), duration(61), duration(3720)]).toEqual(['59s', '1m 01s', '1h 02m'])
@@ -123,6 +126,19 @@ describe('filters', () => {
   })
   it('keeps hide_closed when it is off', () => {
     expect(applyPatch({ hide_closed: true }, { hide_closed: false })).toEqual({ hide_closed: false })
+  })
+})
+
+describe('picking many places', () => {
+  it('starts over when the filter changes, not when the sorting does', () => {
+    const s = useFilters.getState
+    s().pick(new Set(['a', 'b']))
+    s().sort('name')
+    expect(s().picked.size).toBe(2)
+    s().pickAll()
+    expect([s().all, s().picked.size]).toEqual([true, 0])
+    s().patch({ search: 'x' })
+    expect([s().all, s().picked.size]).toEqual([false, 0])
   })
 })
 

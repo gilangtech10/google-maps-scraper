@@ -10,6 +10,8 @@ interface Filters {
   order: string
   desc: boolean
   selected: string | null
+  picked: ReadonlySet<string> // ticked in the table
+  all: boolean // everything that matches is ticked, loaded or not
   view: 'table' | 'map'
   colour: DotStyle['by'] // of the dots on the map
   list: boolean // next to the map
@@ -17,6 +19,8 @@ interface Filters {
   replace: (f: Partial<PlaceFilter>) => void
   sort: (key: string) => void
   select: (key: string | null) => void
+  pick: (keys: ReadonlySet<string>) => void
+  pickAll: () => void
   setView: (view: Filters['view']) => void
   setColour: (colour: Filters['colour']) => void
   setList: (list: boolean) => void
@@ -33,18 +37,22 @@ export function applyPatch(filter: PlaceFilter, patch: Partial<PlaceFilter>): Pl
   return next
 }
 
+const NOTHING = { selected: null, picked: new Set<string>(), all: false }
+
 export const useFilters = create<Filters>((set) => ({
   filter: EMPTY,
   order: 'first_seen',
   desc: true,
-  selected: null,
+  ...NOTHING,
   view: 'table',
   colour: 'kind',
   list: true,
-  patch: (p) => set((s) => ({ filter: applyPatch(s.filter, p), selected: null })),
-  replace: (f) => set({ filter: { ...EMPTY, ...f }, selected: null }),
+  patch: (p) => set((s) => ({ filter: applyPatch(s.filter, p), ...NOTHING })),
+  replace: (f) => set({ filter: { ...EMPTY, ...f }, ...NOTHING }),
   sort: (key) => set((s) => (s.order === key ? { desc: !s.desc } : { order: key, desc: false })),
   select: (selected) => set({ selected }),
+  pick: (picked) => set({ picked, all: false }),
+  pickAll: () => set({ picked: NOTHING.picked, all: true }),
   setView: (view) => set({ view }),
   setColour: (colour) => set({ colour }),
   setList: (list) => set({ list }),

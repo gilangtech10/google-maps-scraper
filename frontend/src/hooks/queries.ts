@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { setPalette, setTheme } from '@/lib/theme'
-import type { AppSettings, LeadPatch, Status } from '@/lib/types'
+import type { AppSettings, LeadPatch, PlaceFilter, Status } from '@/lib/types'
 
 export const useStatus = () =>
   useQuery({
@@ -11,6 +11,7 @@ export const useStatus = () =>
     refetchInterval: (q) => (q.state.data?.phase === 'ready' ? false : 1000),
   })
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: api.stats })
+export const useStorage = () => useQuery({ queryKey: ['storage'], queryFn: api.storage })
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: api.overview })
 export const useOptions = () => useQuery({ queryKey: ['options'], queryFn: api.options, staleTime: Infinity })
 export const useJobs = () => useQuery({ queryKey: ['jobs'], queryFn: api.jobs })
@@ -20,14 +21,15 @@ export const placeQuery = (key: string) => queryOptions({ queryKey: ['places', '
 
 export const useLeads = () => useQuery({ queryKey: ['leads'], queryFn: api.leads })
 
-export type LeadChange = { add: string[] } | { remove: string } | { key: string; patch: LeadPatch }
+export type LeadChange = { add: string[] } | { match: PlaceFilter } | { remove: string } | { key: string; patch: LeadPatch }
 
 /** Every change to the pipeline goes through here, so all the lists that show leads stay in step. */
 export function useChangeLeads() {
   const client = useQueryClient()
   return useMutation({
     scope: { id: 'leads' }, // one at a time, so an older note can never overwrite a newer one
-    mutationFn: async (c: LeadChange) => {
+    mutationFn: async (c: LeadChange): Promise<{ added: number } | undefined> => {
+      if ('match' in c) return api.addMatchingLeads(c.match)
       if ('add' in c) await api.addLeads(c.add)
       else if ('remove' in c) await api.deleteLead(c.remove)
       else await api.updateLead(c.key, c.patch)

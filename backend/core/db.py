@@ -554,8 +554,18 @@ def build_filter(f: dict) -> tuple[str, list]:
                      "(SELECT 1 FROM leads l WHERE l.place_key = places.place_key)")
     if f.get("belum_diklaim"):
         where.append("belum_diklaim")
+    if f.get("tutup"):
+        where.append("status <> 'aktif'")
     if f.get("sembunyikan_tutup", True):
         where.append("status = 'aktif'")
+    if f.get("telepon_ganda"):
+        where.append("telepon IN (SELECT telepon FROM places WHERE telepon IS NOT NULL GROUP BY telepon HAVING count(*) > 1)")
+    if f.get("lama_hari"):
+        where.append("last_seen < now() - make_interval(days => %s)")
+        params.append(f["lama_hari"])
+    if f.get("kunci"):
+        where.append("place_key = ANY(%s)")
+        params.append(f["kunci"])
     if f.get("job_id"):
         # hasil sebuah job = ditemukan job itu DAN berada di kelurahan targetnya
         where.append("place_key IN (SELECT place_key FROM place_sources WHERE job_id = %s) "
@@ -596,6 +606,12 @@ def fetch_places(conn, f: dict, order: str, desc: bool, limit: int, offset: int,
     sql = (f"SELECT place_key, {cols} FROM places{w} ORDER BY {order_sql(order)} "
            f"{'DESC' if desc else 'ASC'} NULLS LAST, place_key LIMIT %s OFFSET %s")
     return conn.execute(sql, p + [limit, offset]).fetchall()
+
+
+def delete_places(conn, f: dict) -> int:
+    """Kategori, sumber, riwayat dan lead-nya ikut terhapus (ON DELETE CASCADE)."""
+    w, p = _where(conn, f)
+    return conn.execute(f"DELETE FROM places{w}", p).rowcount
 
 
 AREA_LEVELS = ["provinsi", "kota", "kecamatan", "kelurahan"]
@@ -658,6 +674,11 @@ def add_leads(conn, keys: list[str]) -> int:
     """Tambahkan tempat sebagai lead; yang sudah ada tidak diubah."""
     return conn.execute("INSERT INTO leads (place_key) SELECT place_key FROM places WHERE place_key = ANY(%s) "
                         "ON CONFLICT DO NOTHING", (keys,)).rowcount
+
+
+def add_matching_leads(conn, f: dict) -> int:
+    w, p = _where(conn, f)
+    return conn.execute(f"INSERT INTO leads (place_key) SELECT place_key FROM places{w} ON CONFLICT DO NOTHING", p).rowcount
 
 
 def update_lead(conn, key: str, changes: dict) -> bool:

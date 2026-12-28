@@ -31,6 +31,10 @@ A Windows desktop app that collects business data from Google Maps village by vi
   Click a colour in the legend to hide that kind, in the table and exports too, or colour the map by lead score instead.
 - **A list beside the map** follows what is in view: the busiest places, or the best leads.
 - **Select an area** by dragging over the map, then add everything in it to your leads or export it.
+- **Work on many places at once**: tick rows (Shift for a range) or everything that matches, then add them to your leads,
+  export or delete them.
+- **Storage**: how much disk space the data takes, by part and per place, and two ways to make room. Filters find closed places,
+  shared phone numbers and places no scan has seen for a while.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
 - **Schedules**: repeat a scan every day, week or 30 days while the app is open, and see which places are new, have
@@ -118,8 +122,9 @@ Only the rows on screen exist in the page, so scrolling stays smooth at any size
 - [x] Change history and backups
 - [x] Scheduled scans
 - [x] Market analysis
+- [x] One-click installer
+- [x] Storage overview and bulk actions
 - [ ] Optional AI search
-- [ ] One-click installer
 
 ## Develop
 

@@ -33,7 +33,7 @@ export function JobsPage() {
   const remove = useMutation({
     mutationFn: (id: number) => api.deleteJob(id),
     onSuccess: () => {
-      for (const key of ['jobs', 'regions', 'region-shapes', 'overview', 'facets']) void client.invalidateQueries({ queryKey: [key] })
+      for (const key of ['jobs', 'regions', 'region-shapes', 'overview', 'facets', 'storage']) void client.invalidateQueries({ queryKey: [key] })
     },
     onError: showError('The job could not be deleted'),
   })

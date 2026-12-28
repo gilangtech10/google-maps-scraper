@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import backup, market, shapes
+from . import backup, market, shapes, storage
 from .core import db, parser, wilayah
 from .core.config import SPEED_PROFILES
 from .core.engine import KETELITIAN
@@ -43,8 +43,8 @@ def ready(request: Request) -> Services:
 
 def ready_for_job(request: Request) -> Services:
     s = ready(request)
-    if s.exporter.restoring:
-        raise HTTPException(409, "Wait until the backup has been restored.")
+    if s.exporter.locked:
+        raise HTTPException(409, "Wait until the backup is restored or the clean-up is done.")
     return s
 
 
@@ -69,6 +69,11 @@ class PlaceFilter(BaseModel):
     hide_closed: bool = True
     box: tuple[float, float, float, float] | None = None     # west, south, east, north
     hide_kinds: list[Annotated[int, Field(ge=0, le=7)]] = Field([], max_length=8)     # see core/kinds.py
+    only_closed: bool = False
+    shared_phone: bool = False
+    stale_days: int | None = Field(None, ge=1, le=3650)
+    # places picked by hand; an empty list would mean "no filter", so it is refused
+    keys: list[str] | None = Field(None, min_length=1, max_length=10_000)
 
     def to_db(self) -> dict:
         f = {"cari": (self.search or "").strip(), "job_id": self.job_id, "provinsi": self.province,
@@ -77,8 +82,10 @@ class PlaceFilter(BaseModel):
              "ada_telepon": self.has_phone, "ada_email": self.has_email, "ada_website": self.website == "yes",
              "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed,
              "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead],
-             "sembunyikan_jenis": self.hide_kinds, "kotak": self.box}
-        return {**{k: v for k, v in f.items() if v}, "sembunyikan_tutup": self.hide_closed}
+             "sembunyikan_jenis": self.hide_kinds, "kotak": self.box, "telepon_ganda": self.shared_phone,
+             "lama_hari": self.stale_days, "kunci": self.keys}
+        return {**{k: v for k, v in f.items() if v}, "tutup": self.only_closed,
+                "sembunyikan_tutup": self.hide_closed and not self.only_closed}
 
 
 # ---- app ----------------------------------------------------------------------
@@ -245,6 +252,28 @@ def overview(request: Request):
             "cities_total": len(cities),
             "categories": [{"name": k, "count": n} for k, n in s.category_counts({"sembunyikan_tutup": True})[:TOP]],
             "cities": [{"province": p, "city": c, "label": region_label(c), "count": n} for (p, c), n in best]}
+
+
+# ---- storage ------------------------------------------------------------------
+@router.get("/storage")
+def storage_use(request: Request):
+    return ready(request).storage()
+
+
+class CleanUp(BaseModel):
+    originals: bool = False     # also remove what Google sent, which holds the photos and reviews
+
+
+@router.post("/storage/clean")
+def clean_up(body: CleanUp, request: Request):
+    s = ready(request)
+    _nothing_running(s)
+    with s.pool.connection() as conn:
+        free, size = storage.free_space(conn), storage.database_size(conn)
+    if free is not None and free < size:    # the tables are written anew before the old ones go
+        raise HTTPException(409, f"This needs about {size / 2**30:.1f} GB of free disk space for a moment. "
+                                 f"There is {free / 2**30:.1f} GB.")
+    return {"id": s.exporter.clean(body.originals, s.cache.clear)}
 
 
 # ---- market -------------------------------------------------------------------
@@ -492,6 +521,24 @@ def place_points(body: PlaceFilter, request: Request):
                     media_type="application/octet-stream")
 
 
+class DeletePlaces(BaseModel):
+    filter: PlaceFilter
+    expect: int     # how many the user agreed to
+
+
+@router.post("/places/delete")
+def delete_places(body: DeletePlaces, request: Request):
+    """Removes the places with their leads, notes and history. A later scan can find them again."""
+    s = ready(request)
+    _nothing_running(s)     # a scan would go on linking its finds to places that are gone
+    with s.pool.connection() as conn, conn.transaction():
+        deleted = db.delete_places(conn, body.filter.to_db())
+        if deleted != body.expect:
+            raise HTTPException(409, "The places changed in the meantime. Nothing was deleted; check your selection.")
+    s.cache.clear()
+    return {"deleted": deleted}
+
+
 CARD_COLUMNS = ["name", "category", "rating", "reviews", "phone", "website", "status", "lead_score", "lead_stage"]
 
 
@@ -613,6 +660,16 @@ def add_leads(body: NewLeads, request: Request):
         if total + len(body.keys) > MAX_LEADS:
             raise HTTPException(409, f"The pipeline holds at most {MAX_LEADS} leads. Remove some first.")
         return {"added": db.add_leads(conn, body.keys)}
+
+
+@router.post("/leads/matching", status_code=201)
+def add_matching_leads(body: PlaceFilter, request: Request):
+    f = body.to_db()
+    with ready(request).pool.connection() as conn:
+        room = MAX_LEADS - conn.execute("SELECT count(*) FROM leads").fetchone()[0]
+        if body.lead != "yes" and db.count_places(conn, {**f, "lead": "tidak"}) > room:
+            raise HTTPException(409, f"The pipeline holds at most {MAX_LEADS} leads and has room for {room} more.")
+        return {"added": db.add_matching_leads(conn, f)}
 
 
 class LeadPatch(BaseModel):

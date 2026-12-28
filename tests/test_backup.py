@@ -130,7 +130,7 @@ def test_bad_files_change_nothing(client, services, places, files):
 def test_backup_and_scans_stay_out_of_each_others_way(client, services, files, monkeypatch):
     client.app.state.desktop.update(save_dialog=lambda *_: None, open_dialog=lambda *_: None)      # dialog cancelled
     assert client.post("/api/backup").json() == client.post("/api/restore").json() == {"id": None}
-    monkeypatch.setattr(services.exporter, "restoring", True)
+    monkeypatch.setattr(services.exporter, "locked", True)
     assert client.post("/api/jobs", json={"villages": [CIDENG]}).status_code == 409
     monkeypatch.undo()
     monkeypatch.setattr(type(services.runner), "busy", True)

@@ -1,7 +1,7 @@
 import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
   AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Market, Options, Overview, PlaceCard, PlaceDetail, PlaceFilter, PlaceRow, Region,
-  RegionHit, RunnerState, Schedule, Status,
+  RegionHit, RunnerState, Schedule, Status, StorageUse,
 } from './types'
 
 /** The desktop shell writes a fresh token into the page on every launch; "dev" matches `app.py --serve`. */
@@ -60,6 +60,8 @@ export const api = {
   status: () => call<Status>('GET', '/status'),
   stats: () => call<{ places: number }>('GET', '/stats'),
   overview: () => call<Overview>('GET', '/overview'),
+  storage: () => call<StorageUse>('GET', '/storage'),
+  cleanUp: (originals: boolean) => call<{ id: number }>('POST', '/storage/clean', { originals }),
   demo: (on: boolean) => call<Pick<Status, 'phase' | 'demo'>>('POST', '/demo', { on }),
   options: () => call<Options>('GET', '/options'),
   connect: () => call<Pick<Status, 'phase' | 'error'>>('POST', '/connect'),
@@ -100,6 +102,7 @@ export const api = {
     decodePoints(await (await request('POST', '/places/points', f, signal)).arrayBuffer()),
   facets: (level: FacetLevel, filter: PlaceFilter, signal?: AbortSignal) =>
     call<Facet[]>('POST', '/places/facets', { level, filter }, signal),
+  deletePlaces: (filter: PlaceFilter, expect: number) => call<{ deleted: number }>('POST', '/places/delete', { filter, expect }),
   cards: (keys: string[], signal?: AbortSignal) => call<PlaceCard[]>('POST', '/places/cards', { keys }, signal),
   place: (key: string) => call<PlaceDetail>('GET', `/places/${encodeURIComponent(key)}`),
   fetchDetails: (key: string) => call<PlaceDetail>('POST', `/places/${encodeURIComponent(key)}/details`),
@@ -107,6 +110,7 @@ export const api = {
 
   leads: () => call<Lead[]>('GET', '/leads'),
   addLeads: (keys: string[]) => call<{ added: number }>('POST', '/leads', { keys }),
+  addMatchingLeads: (f: PlaceFilter) => call<{ added: number }>('POST', '/leads/matching', f),
   updateLead: (key: string, patch: LeadPatch) => call<void>('PATCH', `/leads/${encodeURIComponent(key)}`, patch),
   deleteLead: (key: string) => call<void>('DELETE', `/leads/${encodeURIComponent(key)}`),
 

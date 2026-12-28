@@ -1,5 +1,5 @@
 import { ChevronDownIcon, SearchIcon, XIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuSeparator,
@@ -153,14 +153,15 @@ function RatingFilter({ f, patch }: Props) {
 
 function MoreFilter({ f, patch }: Props) {
   const on = [f.has_phone && 'Phone', f.has_email && 'Email', f.website === 'yes' && 'Website', f.website === 'no' && 'No website',
-    f.unclaimed && 'Unclaimed', f.lead === 'yes' && 'Leads', !f.hide_closed && 'Including closed'].filter(Boolean)
+    f.unclaimed && 'Unclaimed', f.lead === 'yes' && 'Leads', f.only_closed ? 'Closed' : !f.hide_closed && 'Including closed',
+    f.shared_phone && 'Shared phone', f.stale_days && `Not seen for ${f.stale_days} days`].filter(Boolean)
   const item = (label: string, checked: boolean, change: Partial<PlaceFilter>) => (
     <DropdownMenuCheckboxItem checked={checked} onSelect={(e) => e.preventDefault()} onCheckedChange={() => patch(change)}>{label}</DropdownMenuCheckboxItem>
   )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Trigger label={on.join(', ') || 'Contact and status'} active={on.length > 0} /></DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Contact</DropdownMenuLabel>
           {item('Has a phone number', !!f.has_phone, { has_phone: !f.has_phone })}
@@ -173,7 +174,14 @@ function MoreFilter({ f, patch }: Props) {
           <DropdownMenuLabel>Status</DropdownMenuLabel>
           {item('Unclaimed on Google', !!f.unclaimed, { unclaimed: !f.unclaimed })}
           {item('In your leads', f.lead === 'yes', { lead: f.lead === 'yes' ? undefined : 'yes' })}
-          {item('Hide closed places', f.hide_closed, { hide_closed: !f.hide_closed })}
+          {item('Hide closed places', f.hide_closed, { hide_closed: !f.hide_closed, only_closed: undefined })}
+          {item('Only closed places', !!f.only_closed, { only_closed: !f.only_closed, hide_closed: !!f.only_closed })}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Tidy up</DropdownMenuLabel>
+          {item('Same phone as another place', !!f.shared_phone, { shared_phone: !f.shared_phone })}
+          {[30, 90, 180].map((d) => <Fragment key={d}>{item(`Not seen for ${d} days`, f.stale_days === d, { stale_days: f.stale_days === d ? undefined : d })}</Fragment>)}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

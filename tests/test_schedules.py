@@ -121,5 +121,5 @@ def test_unknown_villages_pause_the_schedule(client, services, scheduler, places
 
 def test_nothing_starts_while_a_backup_is_restored(client, services, monkeypatch):
     create(client)
-    monkeypatch.setattr(services.exporter, "restoring", True)
+    monkeypatch.setattr(services.exporter, "locked", True)
     assert Scheduler(services).run_due(datetime.now() + timedelta(days=30)) == []

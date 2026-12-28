@@ -23,6 +23,7 @@ import { PlacesPage } from '@/pages/places'
 import { SchedulesPage } from '@/pages/schedules'
 import { ScanPage } from '@/pages/scan'
 import { SettingsPage } from '@/pages/settings'
+import { StoragePage } from '@/pages/storage'
 import { useLive } from '@/store/live'
 
 export function App() {
@@ -59,6 +60,7 @@ function Shell() {
           <Route path="/market" element={<MarketPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/schedules" element={<SchedulesPage />} />
+          <Route path="/storage" element={<StoragePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

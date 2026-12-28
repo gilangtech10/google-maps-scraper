@@ -9,6 +9,14 @@ export const dec = (n: number) => one.format(n)
 export const compact = (n: number) => (n < 10_000 ? num(n) : compactFmt.format(n).replace('.', ','))
 export const plural = (n: number, word: string, many = `${word}s`) => `${num(n)} ${n === 1 ? word : many}`
 
+/** Counted like Windows does: 1 KB is 1.024 bytes. */
+export function size(bytes: number): string {
+  let n = bytes
+  let unit = 0
+  while (n >= 1023.5 && unit < 4) { n /= 1024; unit++ }
+  return `${unit > 0 && n < 9.95 ? dec(n) : num(n)} ${['bytes', 'KB', 'MB', 'GB', 'TB'][unit]}`
+}
+
 export function duration(seconds: number): string {
   const s = Math.floor(seconds)
   if (s < 60) return `${s}s`

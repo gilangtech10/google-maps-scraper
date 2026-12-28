@@ -18,6 +18,16 @@ export interface TableLayout {
   sizes: Record<string, number>
 }
 
+/** Bytes on disk. */
+export interface StorageUse {
+  total: number
+  free: number | null // on that drive
+  places: number
+  with_originals: number // places whose photos and reviews can be removed
+  per_place: number | null
+  parts: Record<'places' | 'originals' | 'indexes' | 'scans' | 'system', number>
+}
+
 export interface AppSettings {
   theme: Theme
   palette: Palette
@@ -150,12 +160,14 @@ export interface QueryEvent {
 
 export interface ExportEvent {
   id: number
-  kind: 'export' | 'backup' | 'restore'
+  kind: 'export' | 'backup' | 'restore' | 'clean'
   state: 'running' | 'done' | 'failed' | 'cancelled'
   done: number
   total: number
   file: string
   folder?: string
+  bytes?: number // of the finished file
+  freed?: number
   error?: string
 }
 
@@ -178,6 +190,10 @@ export interface PlaceFilter {
   lead?: 'yes' | 'no'
   hide_closed: boolean
   hide_kinds?: number[] // see lib/kinds.ts
+  only_closed?: boolean
+  shared_phone?: boolean
+  stale_days?: number // not seen by any scan for this long
+  keys?: string[] // picked by hand
   box?: [west: number, south: number, east: number, north: number] // drawn on the map
 }
 

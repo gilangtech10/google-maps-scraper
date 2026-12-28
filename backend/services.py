@@ -7,7 +7,7 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
-from . import demo, market
+from . import demo, market, storage
 from .core import db, embedded, wilayah
 from .core.config import ENV_FILE, db_params, use_demo
 from .exporter import Exporter
@@ -142,6 +142,7 @@ class Services:
             self.area_groups(None, True)
             self.category_counts({"sembunyikan_tutup": True})
             self.overview()
+            self.storage()
             top = self.category_counts({"sembunyikan_tutup": True})[:1]
             if top:
                 self.market_areas(top[0][0], "")
@@ -184,6 +185,12 @@ class Services:
             with self.pool.connection() as conn:
                 return db.total_places(conn)
         return self.cache.get("total", build)
+
+    def storage(self) -> dict:
+        def build():
+            with self.pool.connection() as conn:
+                return storage.measure(conn)
+        return self.cache.get("storage", build)
 
     def village_stats(self) -> tuple[dict[str, int], set[str]]:
         """({village code: places stored}, {fully scanned village codes})."""

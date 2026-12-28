@@ -47,7 +47,7 @@ class Scheduler:
         """Start every scan whose time has come. Returns the new job ids."""
         s = self.services
         pool = s.pool
-        if s.phase != "ready" or pool is None or s.exporter.restoring:
+        if s.phase != "ready" or pool is None or s.exporter.locked:
             return []
         now = now or datetime.now()
         started = []

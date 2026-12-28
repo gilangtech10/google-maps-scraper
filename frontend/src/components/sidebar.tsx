@@ -1,11 +1,11 @@
-import { ActivityIcon, CalendarClockIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, StoreIcon, TableIcon, TargetIcon } from 'lucide-react'
+import { ActivityIcon, CalendarClockIcon, HardDriveIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, StoreIcon, TableIcon, TargetIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { useLeads, useStats, useStatus } from '@/hooks/queries'
+import { useLeads, useStats, useStatus, useStorage } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
-import { num } from '@/lib/format'
+import { num, size } from '@/lib/format'
 import { isDue } from '@/lib/leads'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/store/live'
@@ -19,6 +19,7 @@ export const NAV = [
   { to: '/market', label: 'Market', Icon: StoreIcon },
   { to: '/jobs', label: 'Jobs', Icon: HistoryIcon },
   { to: '/schedules', label: 'Schedules', Icon: CalendarClockIcon },
+  { to: '/storage', label: 'Storage', Icon: HardDriveIcon },
   { to: '/settings', label: 'Settings', Icon: Settings2Icon },
 ]
 
@@ -26,6 +27,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const running = useLive((s) => s.runner.job_id !== null)
   const queued = useLive((s) => s.runner.queue.length)
   const stats = useStats()
+  const storage = useStorage()
   const due = useLeads().data?.filter((l) => isDue(l)).length ?? 0
   const demo = useStatus().data?.demo
   const switchDemo = useSwitchDemo()
@@ -66,7 +68,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
         <span className="text-lg font-semibold tracking-tight text-sidebar-accent-foreground tabular-nums">
           {stats.data ? num(stats.data.places) : '…'}
         </span>
-        <span className="text-xs">{demo ? 'demo places' : 'places collected'}</span>
+        <span className="text-xs">{demo ? 'demo places' : 'places collected'}{storage.data && `, ${size(storage.data.total)}`}</span>
       </div>
     </aside>
   )

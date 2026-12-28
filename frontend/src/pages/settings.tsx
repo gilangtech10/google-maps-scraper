@@ -7,10 +7,10 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { showError, useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
+import { showError, useOptions, useSaveSettings, useStats, useStatus, useStorage } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
 import { api } from '@/lib/api'
-import { num } from '@/lib/format'
+import { num, size } from '@/lib/format'
 import { PALETTE_KEYS, PALETTES } from '@/lib/palette'
 import { useResolvedTheme } from '@/lib/theme'
 import type { Palette, Theme } from '@/lib/types'
@@ -58,6 +58,7 @@ export function SettingsPage() {
   const status = useStatus().data
   const options = useOptions()
   const stats = useStats()
+  const storage = useStorage()
   const save = useSaveSettings()
   const switchDemo = useSwitchDemo()
   const mode = useResolvedTheme()
@@ -108,7 +109,7 @@ export function SettingsPage() {
             <Switch aria-label="Demo mode" checked={status.demo} disabled={running || switchDemo.isPending} onCheckedChange={(on) => switchDemo.mutate(on)} />
           </Row>
           <Separator />
-          <Row title="Database" hint={stats.data ? `${num(stats.data.places)} places stored on this computer` : undefined}>
+          <Row title="Database" hint={stats.data ? `${num(stats.data.places)} places${storage.data ? `, ${size(storage.data.total)}` : ''}. See Storage for what takes up the room.` : undefined}>
             <code className="selectable font-mono text-sm text-muted-foreground">{d.user}@{d.host}:{d.port}/{d.name}</code>
           </Row>
           <Separator />
