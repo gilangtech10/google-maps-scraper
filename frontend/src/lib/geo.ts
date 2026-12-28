@@ -164,6 +164,24 @@ export function standouts(set: PointSet, [w, s, e, n]: Bounds, zoom: number, wei
   return [...best.values()].sort((a, b) => weight[b] - weight[a] || a - b).slice(0, limit)
 }
 
+/** How many places a box holds, and the most important of them. Counts per weight instead of sorting, so a million is no trouble. */
+export function topWithin(set: PointSet, [w, s, e, n]: Bounds, weight: Uint8Array, limit: number, shown?: (i: number) => boolean): { total: number; top: number[] } {
+  const inside: number[] = []
+  const per = new Uint32Array(256)
+  for (let i = 0; i < set.count; i++) {
+    const [x, y] = set.lngLat(i)
+    if (x < w || x > e || y < s || y > n || (shown && !shown(i))) continue
+    inside.push(i)
+    per[weight[i]]++
+  }
+  let least = 255
+  for (let sum = per[255]; least > 0 && sum < limit; sum += per[least]) least--
+  // equals in a fixed order too, or the list would shuffle whenever the places are loaded again
+  const order = (a: number, b: number) => weight[b] - weight[a] || set.busy[b] - set.busy[a] || set.positions[4 * a] - set.positions[4 * b]
+  const top = inside.filter((i) => weight[i] >= least).sort(order).slice(0, limit)
+  return { total: inside.length, top }
+}
+
 /** Where most places are. Ignores the odd one with a wrong position on the other side of the world. */
 export function pointBounds(set: PointSet): Bounds | null {
   if (!set.count) return null

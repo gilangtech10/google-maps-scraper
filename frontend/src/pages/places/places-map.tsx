@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { SquareDashedMousePointerIcon, XIcon } from 'lucide-react'
+import { ListIcon, SquareDashedMousePointerIcon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
 import { DotLegend } from '@/components/map/dot-legend'
@@ -15,6 +15,7 @@ import { num } from '@/lib/format'
 import type { PlaceFilter } from '@/lib/types'
 import { useFilters } from '@/store/filters'
 import { AreaBar, useArea } from './area'
+import { PlaceList } from './place-list'
 
 const NONE: number[] = []
 
@@ -30,6 +31,8 @@ export default function PlacesMap({ filter: all, count, columns }: { filter: Pla
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
   const box = useFilters((s) => s.filter.box)
+  const list = useFilters((s) => s.list)
+  const [hovered, setHovered] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
   const isDrawing = useRef(drawing)
   useEffect(() => { isDrawing.current = drawing }, [drawing])
@@ -83,29 +86,35 @@ export default function PlacesMap({ filter: all, count, columns }: { filter: Pla
   }, [view, place, selected])
 
   return (
-    <MapCanvas label="Map of places" onReady={onReady}>
-      <div className="absolute top-3 left-3 flex gap-2">
-        <Button variant="outline" className="bg-card dark:bg-card aria-pressed:border-primary" aria-pressed={drawing} onClick={() => setDrawing(!drawing)}>
-          <SquareDashedMousePointerIcon data-icon="inline-start" />{drawing ? 'Drag over the map' : 'Select area'}
-        </Button>
-      </div>
-      {view && box && !drawing && <AreaBar dots={view.dots} filter={all} box={box} count={count} columns={columns} onClear={() => useFilters.getState().patch({ box: undefined })} />}
-      {points.isFetching && (
-        <div className="absolute top-14 left-3 flex items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-sm"><Spinner />Loading places…</div>
-      )}
-      {points.isError && <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm text-destructive">{points.error.message}</div>}
-      {points.data?.count === 0 && !points.isFetching && (
-        <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
-      )}
-      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2">
-        <DotLegend scores style={style} onChange={(s) => {
-          if (s.by !== by) useFilters.getState().setColour(s.by)
-          else useFilters.getState().patch({ hide_kinds: s.hide, min_score: s.min })
-        }} />
-      </div>
-      <HoverCard dots={view?.dots} />
-      {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
-    </MapCanvas>
+    <>
+      {list && view && <PlaceList dots={view.dots} by={by} box={box} hovered={hovered} />}
+      <MapCanvas label="Map of places" onReady={onReady}>
+        <div className="absolute top-3 left-3 flex gap-2">
+          <Button variant="outline" className="bg-card aria-pressed:border-primary dark:bg-card dark:aria-pressed:border-primary" aria-pressed={list} onClick={() => useFilters.getState().setList(!list)}>
+            <ListIcon data-icon="inline-start" />List
+          </Button>
+          <Button variant="outline" className="bg-card aria-pressed:border-primary dark:bg-card dark:aria-pressed:border-primary" aria-pressed={drawing} onClick={() => setDrawing(!drawing)}>
+            <SquareDashedMousePointerIcon data-icon="inline-start" />{drawing ? 'Drag over the map' : 'Select area'}
+          </Button>
+        </div>
+        {view && box && !drawing && <AreaBar dots={view.dots} filter={all} box={box} count={count} columns={columns} onClear={() => useFilters.getState().patch({ box: undefined })} />}
+        {points.isFetching && (
+          <div className="absolute top-14 left-3 flex items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-sm"><Spinner />Loading places…</div>
+        )}
+        {points.isError && <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm text-destructive">{points.error.message}</div>}
+        {points.data?.count === 0 && !points.isFetching && (
+          <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
+        )}
+        <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2">
+          <DotLegend scores style={style} onChange={(s) => {
+            if (s.by !== by) useFilters.getState().setColour(s.by)
+            else useFilters.getState().patch({ hide_kinds: s.hide, min_score: s.min })
+          }} />
+        </div>
+        <HoverCard dots={view?.dots} onHover={setHovered} />
+        {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
+      </MapCanvas>
+    </>
   )
 }
 

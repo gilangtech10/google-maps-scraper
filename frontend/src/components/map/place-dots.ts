@@ -1,6 +1,6 @@
-import type { Map, MapMouseEvent } from 'maplibre-gl'
-import { type DotStyle, EVERYTHING, isShown } from '@/lib/dots'
-import { type Bounds, placesNear, type PointSet } from '@/lib/geo'
+import { type Map, type MapMouseEvent, Marker } from 'maplibre-gl'
+import { type DotStyle, EVERYTHING, groupOf, isShown } from '@/lib/dots'
+import { type Bounds, placesNear, type PointSet, topWithin } from '@/lib/geo'
 import { belowLabels, type Ink } from './basemap'
 import { ICON, NamedPlaces } from './named-places'
 import { dotSize, PointsLayer } from './points-layer'
@@ -28,6 +28,8 @@ export class PlaceDots {
   private set?: PointSet
   private style = EVERYTHING
   private paused = false
+  private changed = new Set<() => void>()
+  private ring?: Marker
 
   constructor(map: Map, ink: Ink, minZoom: number) {
     this.map = map
@@ -35,10 +37,37 @@ export class PlaceDots {
     this.layer = new PointsLayer('places', ink)
     map.addLayer(this.layer, belowLabels(map))
     this.named = new NamedPlaces(map, ink)
-    map.on('moveend', this.rename)
+    map.on('moveend', this.refresh)
   }
 
-  private rename = () => void this.named.update(this.set, this.style)
+  private refresh = () => {
+    void this.named.update(this.set, this.style)
+    this.changed.forEach((tell) => tell())
+  }
+
+  /** Calls back whenever other places are in view. Returns the clean-up. */
+  onChange(tell: () => void) {
+    this.changed.add(tell)
+    return () => { this.changed.delete(tell) }
+  }
+
+  /** How many places are shown in a box or in view, and the first of them: the busiest, or the best leads. */
+  top(limit: number, box?: Bounds) {
+    const b = this.map.getBounds()
+    const { set, style } = this
+    if (!set) return null
+    const { total, top } = topWithin(set, box ?? [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], style.by === 'score' ? set.scores : set.busy, limit, isShown(set, style))
+    return { total, places: top.map((i) => ({ key: set.key(i), at: set.lngLat(i), group: groupOf(set.kinds[i], set.scores[i], style) })) }
+  }
+
+  /** Rings a place, or none. */
+  highlight(at: [number, number] | null) {
+    this.ring?.remove()
+    if (!at) return
+    const element = document.createElement('div')
+    element.className = 'pointer-events-none size-8 rounded-full border-3 border-primary'
+    this.ring = new Marker({ element }).setLngLat(at).addTo(this.map)
+  }
 
   load(set: PointSet) {
     this.layer.set(set)
@@ -48,7 +77,7 @@ export class PlaceDots {
   /** Says which places the dots are, when they were drawn before that was known. */
   identify(set: PointSet) {
     this.set = set
-    this.rename()
+    this.refresh()
   }
 
   /** Leaves the pointer alone while something else, such as drawing an area, needs it. */
@@ -59,7 +88,7 @@ export class PlaceDots {
   restyle(style: DotStyle) {
     this.style = style
     this.layer.restyle(style)
-    this.rename()
+    this.refresh()
   }
 
   /** The place under the pointer: icons and names first, they lie on top. */

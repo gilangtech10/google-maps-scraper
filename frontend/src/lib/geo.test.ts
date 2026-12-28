@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundsOf, decodePoints, levelAt, placesNear, pointBounds, type Shape, snapBox, standouts, toGeoJson } from './geo'
+import { boundsOf, decodePoints, levelAt, placesNear, pointBounds, type Shape, snapBox, standouts, toGeoJson, topWithin } from './geo'
 
 // a 0.01 degree square whose south-west corner is at 106.8, -6.2
 const square: Shape = {
@@ -70,6 +70,13 @@ describe('places as points', () => {
     expect(standouts(set, near, 12, [9, 1, 1], 40, 9)).toEqual([0])
     expect(standouts(set, near, 12, set.busy, 40, 9, (i) => i !== 1)).toEqual([0])
     expect(standouts(set, [106, -7, 108, -6], 12, set.busy, 40, 1)).toEqual([2])
+  })
+  it('lists the most important places in a box', () => {
+    const all: [number, number, number, number] = [106, -7, 108, -6]
+    expect(topWithin(set, all, set.busy, 2)).toEqual({ total: 3, top: [2, 1] })
+    expect(topWithin(set, all, set.busy, 9)).toEqual({ total: 3, top: [2, 1, 0] })
+    expect(topWithin(set, [106.7, -6.3, 106.9, -6.1], set.busy, 1, (i) => i !== 1)).toEqual({ total: 1, top: [0] })
+    expect(topWithin(set, [0, 0, 1, 1], set.busy, 5)).toEqual({ total: 0, top: [] })
   })
   it('ignores strays when framing the map', () => {
     const many = decodePoints(pack([...Array.from({ length: 300 }, (_, i): [number, number, bigint, bigint] => [106 + i / 1000, -6, 1n, 1n]), [-179, 52, 1n, 1n]]))

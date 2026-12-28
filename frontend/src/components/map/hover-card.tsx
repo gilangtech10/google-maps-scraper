@@ -15,9 +15,9 @@ const WIDTH = 264
 const EDGE = 8 // room kept to the sides of the map
 
 /** Follows the pointer over the dots and says what each one is. Only shows what is already stored, so it never asks Google anything new. */
-export function HoverCard({ dots }: { dots: PlaceDots | undefined }) {
+export function HoverCard({ dots, onHover }: { dots: PlaceDots | undefined; onHover?: (key: string | null) => void }) {
   const [dot, setDot] = useState<Hovered | null>(null)
-  useEffect(() => dots?.track(setDot), [dots])
+  useEffect(() => dots?.track((dot) => { setDot(dot); onHover?.(dot?.key ?? null) }), [dots, onHover])
   const place = useQuery({ ...placeQuery(dot?.key ?? ''), enabled: !!dot }).data
   if (!dots || !dot || place?.key !== dot.key) return null
   const { clientWidth, clientHeight } = dots.map.getContainer()

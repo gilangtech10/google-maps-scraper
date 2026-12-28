@@ -12,12 +12,14 @@ interface Filters {
   selected: string | null
   view: 'table' | 'map'
   colour: DotStyle['by'] // of the dots on the map
+  list: boolean // next to the map
   patch: (p: Partial<PlaceFilter>) => void
   replace: (f: Partial<PlaceFilter>) => void
   sort: (key: string) => void
   select: (key: string | null) => void
   setView: (view: Filters['view']) => void
   setColour: (colour: Filters['colour']) => void
+  setList: (list: boolean) => void
 }
 
 /** Changing a region clears the narrower ones: a district only means something inside its city. */
@@ -38,10 +40,12 @@ export const useFilters = create<Filters>((set) => ({
   selected: null,
   view: 'table',
   colour: 'kind',
+  list: true,
   patch: (p) => set((s) => ({ filter: applyPatch(s.filter, p), selected: null })),
   replace: (f) => set({ filter: { ...EMPTY, ...f }, selected: null }),
   sort: (key) => set((s) => (s.order === key ? { desc: !s.desc } : { order: key, desc: false })),
   select: (selected) => set({ selected }),
   setView: (view) => set({ view }),
   setColour: (colour) => set({ colour }),
+  setList: (list) => set({ list }),
 }))
