@@ -10,7 +10,6 @@ import { plural } from '@/lib/format'
 import { useFilters } from '@/store/filters'
 import { ColumnsMenu } from './columns-menu'
 import { DetailPanel } from './detail-panel'
-import { EnrichMenu } from './enrich-menu'
 import { ExportMenu } from './export-menu'
 import { FilterBar } from './filter-bar'
 import { PlacesTable } from './places-table'
@@ -43,7 +42,6 @@ export function PlacesPage() {
           <ToggleGroupItem value="map"><MapIcon />Map</ToggleGroupItem>
         </ToggleGroup>
         {view === 'table' && <ColumnsMenu layout={layout} />}
-        <EnrichMenu filter={filter} />
         <ExportMenu filter={filter} columns={layout.visible.map((c) => c.key)} count={count.data?.count} />
       </PageHeader>
       <FilterBar />

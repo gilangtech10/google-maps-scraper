@@ -7,6 +7,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .config import KATEGORI_SAPU_FILE, WILAYAH_CSV, db_params
+from .kinds import kind_of
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS places (
@@ -604,18 +605,6 @@ def iter_export(conn, f: dict, cols: list[str], order: str = "kategori_utama", d
         yield from cur
 
 
-def count_for_detail(conn, f: dict) -> int:
-    w, p = build_filter(f)
-    extra = f"{' AND' if w else ' WHERE'} detail_at IS NULL"
-    return conn.execute(f"SELECT count(*) FROM places{w}{extra}", p).fetchone()[0]
-
-
-def count_for_email(conn, f: dict) -> int:
-    w, p = build_filter(f)
-    extra = f"{' AND' if w else ' WHERE'} website IS NOT NULL AND email_dicek_at IS NULL"
-    return conn.execute(f"SELECT count(*) FROM places{w}{extra}", p).fetchone()[0]
-
-
 def places_for_detail(conn, f: dict, limit: int = 100000) -> list[str]:
     w, p = build_filter(f)
     extra = f"{' AND' if w else ' WHERE'} detail_at IS NULL"
@@ -674,19 +663,25 @@ def overview(conn, weeks: int = 12) -> dict:
     return out
 
 
-def map_points(conn, f: dict) -> tuple[bytes, bytes]:
-    """(koordinat, kunci) semua tempat yang cocok, dirangkai di PostgreSQL: 1,1 juta titik ±3 detik.
+def map_points(conn, f: dict) -> tuple[bytes, bytes, bytes]:
+    """(koordinat, kunci, jenis) semua tempat yang cocok, dirangkai di PostgreSQL: 1,1 juta titik ±3 detik.
 
     Koordinat = int4 big-endian (bujur, lintang) x 1.000.000; kunci = dua bilangan 64-bit
-    dari place_key "0x...:0x...".
+    dari place_key "0x...:0x..."; jenis = satu byte per tempat (lihat kinds.py).
     """
     w, p = build_filter(f)
+    names = [r[0] for r in conn.execute("SELECT DISTINCT kategori_utama FROM places WHERE kategori_utama IS NOT NULL")]
     key = "decode(" + " || ".join(f"lpad(substr(split_part(place_key, ':', {i}), 3), 16, '0')" for i in (1, 2)) + ", 'hex')"
-    row = conn.execute(f"""
-        SELECT string_agg(int4send((longitude * 1e6)::int) || int4send((latitude * 1e6)::int), ''::bytea),
-               string_agg({key}, ''::bytea)
-        FROM places{w}{' AND' if w else ' WHERE'} latitude IS NOT NULL AND longitude IS NOT NULL""", p).fetchone()
-    return bytes(row[0] or b""), bytes(row[1] or b"")
+    with conn.transaction():
+        # tanpa ini planner menyortir seluruh tabel demi mencocokkan kategori: 2x lebih lambat
+        conn.execute("SET LOCAL enable_mergejoin = off")
+        row = conn.execute(f"""
+            SELECT string_agg(int4send((longitude * 1e6)::int) || int4send((latitude * 1e6)::int), ''::bytea),
+                   string_agg({key}, ''::bytea), string_agg(coalesce(k.jenis, '\\x00'::bytea), ''::bytea)
+            FROM places LEFT JOIN unnest(%s::text[], %s::bytea[]) AS k(nama_jenis, jenis) ON k.nama_jenis = kategori_utama
+            {w}{' AND' if w else ' WHERE'} latitude IS NOT NULL AND longitude IS NOT NULL""",
+                           [names, [bytes([kind_of(n)]) for n in names], *p]).fetchone()
+    return tuple(bytes(v or b"") for v in row)
 
 
 def analyze(conn) -> None:

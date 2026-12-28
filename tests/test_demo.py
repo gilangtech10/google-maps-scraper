@@ -54,6 +54,13 @@ def test_switching_keeps_both_worlds_apart(client, services, demo_mode):
     rows = client.post("/api/places/query", json=query).json()["rows"]
     assert rows and all(x["key"].startswith("0xde") and x["details_at"] for x in rows)
 
+    # one place at a time is invented too, down to its lack of photos
+    with services.pool.connection() as conn:
+        key = conn.execute("SELECT place_key FROM places WHERE detail_at IS NULL AND website IS NOT NULL LIMIT 1").fetchone()[0]
+    assert client.post(f"/api/places/{key}/details").json()["details_at"]
+    assert client.post(f"/api/places/{key}/contacts").json()["website_checked_at"]
+    assert client.get(f"/api/places/{key}").json()["photos"] == []
+
     assert client.post("/api/demo", json={"on": False}).json() == {"phase": "ready", "demo": False}
     assert client.get("/api/stats").json()["places"] == 1 and client.get("/api/jobs").json() == []
 

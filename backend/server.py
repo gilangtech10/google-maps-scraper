@@ -20,9 +20,11 @@ from .scheduler import Scheduler
 from .services import Services
 
 DIST = ROOT / "frontend" / "dist"
-MAP_TILES = "https://tiles.openfreemap.org"     # street map; everything else comes from this computer
+# everything else comes from this computer
+MAP_TILES = "https://tiles.openfreemap.org"
+PHOTOS = "https://*.googleusercontent.com https://streetviewpixels-pa.googleapis.com"
 mimetypes.add_type("text/javascript", ".mjs")   # the Windows registry may say otherwise
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+CSP = (f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: {PHOTOS}; "
        "font-src 'self' data:; worker-src 'self' blob:; "
        f"connect-src 'self' ws://127.0.0.1:* ws://localhost:* {MAP_TILES}; "
        "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

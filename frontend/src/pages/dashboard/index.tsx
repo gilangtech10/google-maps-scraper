@@ -12,6 +12,7 @@ import { useJobs, useOverview } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
 import { dec, num, plural, regionLabel, relative } from '@/lib/format'
 import type { Overview, PlaceFilter } from '@/lib/types'
+import { PlaceSidebar, usePicked } from '@/pages/places/place-sidebar'
 import { useFilters } from '@/store/filters'
 import { useLive } from '@/store/live'
 import { Columns, Meter, Panel, RankedBars } from './charts'
@@ -20,6 +21,7 @@ const CoverageMap = lazy(() => import('./coverage-map'))
 
 export function DashboardPage() {
   const overview = useOverview()
+  const picked = usePicked()
   return (
     <>
       <PageHeader title="Dashboard">
@@ -28,7 +30,7 @@ export function DashboardPage() {
       {overview.isError ? <p className="p-5 text-sm text-destructive">{overview.error.message}</p>
         : !overview.data ? <Loading />
         : overview.data.places === 0 ? <FirstRun />
-        : <Content o={overview.data} />}
+        : <div className="relative flex min-h-0 flex-1"><Content o={overview.data} picked={picked} /><PlaceSidebar picked={picked} /></div>}
     </>
   )
 }
@@ -61,7 +63,7 @@ function FirstRun() {
 
 const week = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 
-function Content({ o }: { o: Overview }) {
+function Content({ o, picked }: { o: Overview; picked: ReturnType<typeof usePicked> }) {
   const navigate = useNavigate()
   const show = (filter: Partial<PlaceFilter>) => () => {
     useFilters.getState().replace(filter)
@@ -70,10 +72,10 @@ function Content({ o }: { o: Overview }) {
   const added = o.weeks.reduce((n, w) => n + w.count, 0)
   const share = (o.scanned / o.villages) * 100
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="min-w-0 flex-1 overflow-y-auto">
       <div className="grid border-b lg:grid-cols-[minmax(0,1.7fr)_minmax(21rem,1fr)]">
         <div className="relative flex h-[30rem] border-r">
-          <Suspense fallback={null}><CoverageMap /></Suspense>
+          <Suspense fallback={null}><CoverageMap selected={picked.selected} onPick={picked.pick} /></Suspense>
           <div className="halo pointer-events-none absolute top-4 left-5">
             <div className="text-5xl font-semibold tracking-tight">{num(o.places)}</div>
             <p className="mt-1 text-sm text-muted-foreground">places in {plural(o.cities_total, 'city', 'cities')}</p>

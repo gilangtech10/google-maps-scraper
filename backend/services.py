@@ -12,6 +12,7 @@ from .core import db, embedded, wilayah
 from .core.config import ENV_FILE, db_params, use_demo
 from .exporter import Exporter
 from .hub import Hub
+from .lookup import Lookup
 from .runner import Runner
 from .settings import Settings
 
@@ -74,6 +75,7 @@ class Services:
         self.hub = Hub()
         self.cache = TimedCache()
         self.runner = Runner(self.hub, self.settings.get("speed"), self.cache.clear)
+        self.lookup = Lookup(self.runner)
         self.exporter = Exporter(self.hub)
         self.pool: ConnectionPool | None = None
         self.db_error: str | None = None
@@ -170,6 +172,7 @@ class Services:
 
     def close(self) -> None:
         self.runner.stop()
+        self.lookup.close()
         self.exporter.shutdown()
         self.runner.wait_idle(15)
         if self.pool is not None:

@@ -102,6 +102,7 @@ export function project(lng: number, lat: number, out: Float32Array, i: number) 
 export interface PointSet {
   count: number
   positions: Float32Array // x, y, fine x, fine y per place
+  kinds: Uint8Array // see lib/kinds.ts
   lngLat: (i: number) => [number, number]
   key: (i: number) => string
 }
@@ -110,11 +111,12 @@ export function decodePoints(buffer: ArrayBuffer): PointSet {
   const count = new Uint32Array(buffer, 0, 1)[0]
   const coords = new Int32Array(buffer, 8, count * 2)
   const keys = new DataView(buffer, 8 + count * 8)
+  const kinds = new Uint8Array(buffer, 8 + count * 24, count)
   const lngLat = (i: number): [number, number] => [coords[2 * i] / 1e6, coords[2 * i + 1] / 1e6]
   const positions = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) project(coords[2 * i] / 1e6, coords[2 * i + 1] / 1e6, positions, i * 4)
   const hex = (at: number) => keys.getBigUint64(at).toString(16)
-  return { count, positions, lngLat, key: (i) => `0x${hex(i * 16)}:0x${hex(i * 16 + 8)}` }
+  return { count, positions, kinds, lngLat, key: (i) => `0x${hex(i * 16)}:0x${hex(i * 16 + 8)}` }
 }
 
 /** Every place within `radius` pixels of a point, nearest first. Fast enough to scan a million on each click. */

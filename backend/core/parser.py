@@ -218,6 +218,56 @@ def parse_place(p: list) -> dict | None:
     }
 
 
+PHOTO_RE = re.compile(r"^https://lh\d+\.googleusercontent\.com/")
+STREET_VIEW = "https://streetviewpixels-pa.googleapis.com/"
+MAX_PHOTOS = 12
+
+
+def _sized(url: str, w: int, h: int) -> str | None:
+    """Tautan foto dengan ukuran lain; None bila bukan foto milik Google."""
+    if PHOTO_RE.match(url):
+        return f"{url.rpartition('=')[0] or url}=w{w}-h{h}-k-no"
+    if url.startswith(STREET_VIEW):
+        return re.sub(r"([?&]h=)\d+", rf"\g<1>{h}", re.sub(r"([?&]w=)\d+", rf"\g<1>{w}", url))
+    return None
+
+
+def _photo(url) -> dict | None:
+    small = _sized(url, 480, 320) if isinstance(url, str) else None
+    return small and {"small": small, "large": _sized(url, 1200, 900), "street": url.startswith(STREET_VIEW)}
+
+
+def parse_photos(p) -> list[dict]:
+    """Foto tempat, Street View terakhir. Tautannya bertanda tangan dan mati setelah beberapa waktu,
+    jadi tidak disimpan sebagai kolom; yang segar datang bersama payload detail."""
+    found = {}
+    entries = [e for path in ((72, 0), (51, 0), (37, 0)) for e in at(p, *path) or []]
+    entries += [at(album, 3, 0) for album in at(p, 171, 0) or []]
+    for e in entries:
+        photo = _photo(at(e, 6, 0))
+        if photo:
+            found.setdefault(at(e, 0) or photo["small"], photo)
+    photos = sorted(found.values(), key=lambda f: f["street"])
+    # satu Street View cukup
+    return [f for i, f in enumerate(photos) if not f["street"] or i == 0 or not photos[i - 1]["street"]][:MAX_PHOTOS]
+
+
+def parse_reviews(p) -> list[dict]:
+    """Ulasan teratas (5-8) yang ikut di payload detail."""
+    out = []
+    for r in at(p, 175, 9, 0, 0) or []:
+        stars, text, reply = at(r, 0, 2, 0, 0), at(r, 0, 2, 15, 0, 0), at(r, 0, 3, 14, 0, 0)
+        if not isinstance(stars, int):
+            continue
+        name, when = at(r, 0, 1, 4, 5, 0), at(r, 0, 1, 2)
+        photos = [_photo(at(f, 1, 6, 0)) for f in at(r, 0, 2, 2) or []]
+        out.append({"name": name if isinstance(name, str) else None, "stars": stars,
+                    "at": when // 1000 if isinstance(when, int) else None,      # mikrodetik -> milidetik
+                    "text": text if isinstance(text, str) else None, "reply": reply if isinstance(reply, str) else None,
+                    "photos": [f for f in photos if f][:4]})
+    return out
+
+
 def parse_detail(p: list) -> dict | None:
     """Field tambahan yang HANYA ada di endpoint detail (/maps/preview/place)."""
     base = parse_place(p)

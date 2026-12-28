@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from . import db, enrich, parser, wilayah
 from .client import Blocked, MapsClient, Stopped, Throttle
 from .config import MAX_PAGES, PER_PAGE, WORKERS
+from .kinds import kind_of
 
 # Aturan jenuh mode sapu (per kelurahan). Sebuah kelurahan dianggap jenuh bila
 # total tempat baru dalam `window` query terakhir <= max(min_new, frac x tempat
@@ -59,6 +60,22 @@ class AreaState:
     cat_seen: dict = field(default_factory=dict)    # kategori ditemukan -> frekuensi
 
 
+def fetch_detail(client, key: str, stop=None) -> dict | None:
+    """Detail satu tempat dari Google, siap untuk db.update_detail."""
+    p = client.detail(key, stop)
+    rec = (getattr(client, "parse_detail", None) or parser.parse_detail)(p) if p is not None else None
+    if rec is None:
+        return None
+    for k in ("_wil_seg", "_wil_kota"):
+        rec.pop(k, None)    # wilayah dari pencarian (dengan petunjuk kecamatan) lebih akurat
+    rec["payload_detail"] = parser.compress(p)
+    return rec
+
+
+def site_crawler(client):
+    return getattr(client, "crawler", None) or enrich.SiteCrawler()
+
+
 class Engine:
     """Satu engine menjalankan satu job pada satu waktu, di thread latar."""
 
@@ -72,7 +89,6 @@ class Engine:
         # mode demo mengganti klien Google; klien itu membawa parser & crawler-nya sendiri
         self.client = (client_factory or MapsClient)(self.throttle)
         self._parse_place = getattr(self.client, "parse_place", None) or (lambda p: parser.parse_place(p))
-        self._parse_detail = getattr(self.client, "parse_detail", None) or (lambda p: parser.parse_detail(p))
         self.workers = workers
         self.on_log = on_log or (lambda m: None)
         self.on_progress = on_progress or (lambda d: None)
@@ -372,7 +388,7 @@ class Engine:
                        "found": len(keys), "new": len(new_keys), "in_village": len(in_area),
                        "new_in_village": len(new_in_area), "queries": area.done,
                        "village_total": len(area.known),
-                       "points": [[p["longitude"], p["latitude"]]
+                       "points": [[p["longitude"], p["latitude"], kind_of(p["kategori_utama"])]
                                   for p in {p["place_key"]: p for p in places}.values()
                                   if p["place_key"] in new_in_area and p.get("latitude") is not None]})
 
@@ -407,37 +423,24 @@ class Engine:
         area.pending.extend((pr, k) for _, k, pr in rows)
 
     # ---- mode detail ----------------------------------------------------------
-    def _detail_task(self, key: str):
-        p = self.client.detail(key, self.stop_event)
-        if p is None:
-            return None
-        rec = self._parse_detail(p)
-        if rec is None:
-            return None
-        W = wilayah.get()
-        rec.update(W.resolve(rec.pop("_wil_seg"), rec["alamat"], rec.pop("_wil_kota")))
-        rec["payload_detail"] = parser.compress(p)
-        return rec
-
     def _run_detail(self, conn, job) -> bool:
         targets = db.places_for_detail(conn, (job["params"] or {}).get("filter", {}))
         self._log(f"[details] {len(targets)} places to fetch")
-        return self._run_items(conn, job, targets, self._detail_task, self._save_detail, self.workers)
+        return self._run_items(conn, job, targets, lambda key: fetch_detail(self.client, key, self.stop_event),
+                               self._save_detail, self.workers)
 
     def _save_detail(self, conn, key, rec) -> None:
         if rec is None:
             db.mark_detail_failed(conn, key)
-            return
-        for k in ("kode_kelurahan", "kelurahan", "kecamatan", "kota", "provinsi", "kode_kecamatan"):
-            rec.pop(k, None)  # wilayah dari pencarian (dengan petunjuk kecamatan) lebih akurat
-        db.update_detail(conn, rec)
+        else:
+            db.update_detail(conn, rec)
 
     # ---- mode email -----------------------------------------------------------
     def _run_email(self, conn, job) -> bool:
         rows = db.places_for_email(conn, (job["params"] or {}).get("filter", {}))
         self._log(f"[email] {len(rows)} websites to crawl")
         sites = dict(rows)
-        crawler = getattr(self.client, "crawler", None) or enrich.SiteCrawler()
+        crawler = site_crawler(self.client)
         return self._run_items(conn, job, list(sites),
                                lambda key: crawler.crawl(sites[key], self.stop_event),
                                lambda c, key, found: db.update_contacts(c, key, found or {}),

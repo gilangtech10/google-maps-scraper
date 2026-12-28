@@ -16,7 +16,7 @@ export function LeadEditor({ p }: { p: PlaceDetail }) {
   const change = useChangeLeads()
   if (!p.lead_stage) {
     return (
-      <Button disabled={change.isPending} onClick={() => change.mutate({ add: [p.key] })}>
+      <Button variant="outline" disabled={change.isPending} onClick={() => change.mutate({ add: [p.key] })}>
         <TargetIcon data-icon="inline-start" />Add to leads
       </Button>
     )

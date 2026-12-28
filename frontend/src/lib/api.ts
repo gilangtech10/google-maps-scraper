@@ -54,7 +54,6 @@ export interface NewJob {
   fetch_details: boolean
 }
 type Started = { id: number; outcome: 'running' | 'queued' }
-export type EnrichMode = 'details' | 'emails'
 export type ExportFormat = 'csv' | 'xlsx' | 'geojson'
 
 export const api = {
@@ -102,9 +101,8 @@ export const api = {
   facets: (level: FacetLevel, filter: PlaceFilter, signal?: AbortSignal) =>
     call<Facet[]>('POST', '/places/facets', { level, filter }, signal),
   place: (key: string) => call<PlaceDetail>('GET', `/places/${encodeURIComponent(key)}`),
-  enrichCount: (mode: EnrichMode, filter: PlaceFilter) =>
-    call<{ count: number }>('POST', '/places/enrich/count', { mode, filter }),
-  enrich: (mode: EnrichMode, filter: PlaceFilter) => call<Started>('POST', '/places/enrich', { mode, filter }),
+  fetchDetails: (key: string) => call<PlaceDetail>('POST', `/places/${encodeURIComponent(key)}/details`),
+  fetchContacts: (key: string) => call<PlaceDetail>('POST', `/places/${encodeURIComponent(key)}/contacts`),
 
   leads: () => call<Lead[]>('GET', '/leads'),
   addLeads: (keys: string[]) => call<{ added: number }>('POST', '/leads', { keys }),

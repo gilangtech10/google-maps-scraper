@@ -12,6 +12,7 @@ import { showError, useJobs } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { dec, duration, num } from '@/lib/format'
 import type { Job, JobArea } from '@/lib/types'
+import { PlaceSidebar, usePicked } from '@/pages/places/place-sidebar'
 import { useFilters } from '@/store/filters'
 import { useLive } from '@/store/live'
 import { LogView } from './log-view'
@@ -52,6 +53,7 @@ function Idle() {
 
 function Run({ job }: { job: Job }) {
   const navigate = useNavigate()
+  const picked = usePicked()
   const { progress: p, outcome, runner } = useLive()
   const [stopping, setStopping] = useState(false)
   const running = runner.job_id === job.id
@@ -126,14 +128,14 @@ function Run({ job }: { job: Job }) {
       </section>
 
       {isSearch ? (
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
           <Tabs defaultValue="map" className="flex min-w-0 flex-1 flex-col gap-0">
             <div className="flex h-11 shrink-0 items-center border-b px-4">
               <TabsList variant="line"><TabsTrigger value="map">Map</TabsTrigger><TabsTrigger value="villages">Villages</TabsTrigger></TabsList>
               <VillageLegend />
             </div>
             <TabsContent value="map" className="flex min-h-0 flex-1">
-              <Suspense fallback={null}><LiveMap jobId={job.id} areas={areas.data} /></Suspense>
+              <Suspense fallback={null}><LiveMap jobId={job.id} areas={areas.data} selected={picked.selected} onPick={picked.pick} /></Suspense>
             </TabsContent>
             <TabsContent value="villages" className="min-h-0 flex-1"><VillageGrid areas={areas.data} /></TabsContent>
           </Tabs>
@@ -144,6 +146,7 @@ function Run({ job }: { job: Job }) {
             <TabsContent value="queries" className="min-h-0 flex-1"><YieldChart running={running} /></TabsContent>
             <TabsContent value="log" className="min-h-0 flex-1"><LogView /></TabsContent>
           </Tabs>
+          <PlaceSidebar picked={picked} className="w-[25rem]" />
         </div>
       ) : (
         <div className="min-h-0 flex-1"><LogView /></div>

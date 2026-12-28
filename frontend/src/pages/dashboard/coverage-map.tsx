@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExpandIcon, ZoomOutIcon } from 'lucide-react'
 import type { PointLike } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
-import { PlaceCard } from '@/components/map/place-card'
+import { KindLegend } from '@/components/map/kind-legend'
+import { usePin } from '@/components/map/pin'
 import { placesAt, trackDots } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { addRegions, setRegions } from '@/components/map/region-layers'
@@ -26,12 +27,12 @@ const CLOSE = 8.5 // from here on a click means a place, before it a city
 const oneDigit = (n: number) => { const unit = 10 ** Math.floor(Math.log10(n)); return Math.max(1, Math.round(n / unit) * unit) }
 
 /** A circle per city, its area matching the number of places collected. Zoomed in, every place is a dot that can be clicked. */
-export default function CoverageMap() {
+export default function CoverageMap({ selected, onPick }: { selected: string | null; onPick: (keys: string[]) => void }) {
+  const client = useQueryClient()
   const navigate = useNavigate()
   const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [zoom, setZoom] = useState({ dots: false, wanted: false }) // wanted: stays on, so the dots are fetched only once
-  const [picked, setPicked] = useState<string[]>([])
   const shapes = useQuery({ queryKey: ['region-shapes', 'all-cities'], queryFn: ({ signal }) => api.shapes({ level: 1 }, signal), staleTime: 60_000 }).data
   const byCode = useMemo(() => new Map(shapes?.map((s) => [s.code, s])), [shapes])
   const most = useMemo(() => Math.max(10, ...(shapes?.map((s) => s.places) ?? [])), [shapes])
@@ -44,7 +45,7 @@ export default function CoverageMap() {
   const onReady = useCallback(({ map, ink }: MapView) => {
     addRegions(map, ink, { color: ink.green, opacity: 0 }, false)
     map.setPaintProperty('region-line', 'line-opacity', 0.3)
-    const layer = new PointsLayer('places', ink.green, ink.orange)
+    const layer = new PointsLayer('places', ink)
     map.addLayer(layer, belowLabels(map))
     map.setLayerZoomRange('places', DOTS, 24)
     const fade = (from: number) => ['interpolate', ['linear'], ['zoom'], DOTS, from, CLOSE, 0] as never
@@ -70,7 +71,7 @@ export default function CoverageMap() {
       if (map.getZoom() < CLOSE) map.getCanvas().style.cursor = code ? 'pointer' : ''
     })
     map.on('mouseout', () => point(null))
-    const stopDots = trackDots(map, () => latest.current.points, CLOSE)
+    const stopDots = trackDots(map, client, () => latest.current.points, CLOSE)
     const zoomed = () => {
       if (map.getZoom() >= CLOSE) outline(null)
       const dots = map.getZoom() >= DOTS
@@ -81,7 +82,7 @@ export default function CoverageMap() {
     map.on('click', (e) => {
       if (map.getZoom() >= CLOSE) {
         const set = latest.current.points
-        return setPicked(set ? placesAt(set, e.lngLat.lng, e.lngLat.lat, map.getZoom()) : [])
+        return onPick(set ? placesAt(set, e.lngLat.lng, e.lngLat.lat, map.getZoom()) : [])
       }
       const code = cityAt(e.point)
       const city = code && latest.current.cities.get(code)
@@ -92,7 +93,7 @@ export default function CoverageMap() {
     })
     setView({ map, ink, layer })
     return () => { stopDots(); setView(null) }
-  }, [])
+  }, [client, onPick])
 
   useEffect(() => {
     if (!view || !shapes) return
@@ -100,8 +101,9 @@ export default function CoverageMap() {
     view.map.setPaintProperty('amount', 'circle-radius', ['max', 2, ['*', BIGGEST, ['sqrt', ['/', ['get', 'places'], most]]]] as never)
   }, [view, shapes, most])
   useEffect(() => {
-    if (view && points.data) view.layer.set(points.data.positions)
+    if (view && points.data) view.layer.set(points.data.positions, points.data.kinds)
   }, [view, points.data])
+  usePin(view?.map, selected)
 
   const city: Shape | undefined = hovered ? byCode.get(hovered) : undefined
   return (
@@ -109,7 +111,7 @@ export default function CoverageMap() {
       <div className="absolute top-3 right-14 flex gap-2">
         {zoom.dots && points.isFetching && <span className="flex items-center gap-2 rounded-lg border bg-card/95 px-3 text-sm"><Spinner />Loading places…</span>}
         {zoom.dots && (
-          <Button size="sm" variant="outline" className="bg-card dark:bg-card" onClick={() => { setPicked([]); view?.map.fitBounds(INDONESIA, { padding: PADDING }) }}>
+          <Button size="sm" variant="outline" className="bg-card dark:bg-card" onClick={() => { onPick([]); view?.map.fitBounds(INDONESIA, { padding: PADDING }) }}>
             <ZoomOutIcon data-icon="inline-start" />All Indonesia
           </Button>
         )}
@@ -117,15 +119,16 @@ export default function CoverageMap() {
           <ExpandIcon data-icon="inline-start" />Full map
         </Button>
       </div>
-      {view && picked.length > 0 && <PlaceCard key={picked.join()} map={view.map} keys={picked} onClose={() => setPicked([])} />}
       <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2 text-xs text-muted-foreground">
-        {city ? (
+        {city && (
           <div className="flex min-w-36 flex-col text-sm">
             <span className="font-medium text-foreground">{city.name}</span>
             <span>{city.places ? plural(city.places, 'place') : 'Nothing collected yet'}</span>
             <span>{num(city.scanned)} of {plural(city.villages, 'village')} scanned</span>
           </div>
-        ) : zoom.dots ? 'Click a dot to see the place' : (
+        )}
+        {city && zoom.dots && <div className="my-2 border-t" />}
+        {zoom.dots ? <KindLegend /> : !city && (
           <div className="flex items-center gap-2">
             Places per city
             {[oneDigit(most / 20), most].map((n) => (

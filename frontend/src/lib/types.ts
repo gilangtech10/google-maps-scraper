@@ -145,7 +145,7 @@ export interface QueryEvent {
   new_in_village: number
   queries: number
   village_total: number
-  points: [lng: number, lat: number][]
+  points: [lng: number, lat: number, kind: number][]
 }
 
 export interface ExportEvent {
@@ -252,8 +252,27 @@ export interface LeadPatch {
   follow_up?: string | null
 }
 
+/** `small` and `large` are links to Google, which stop working after a while. */
+export interface Photo {
+  small: string
+  large: string
+  street: boolean
+}
+
+export interface Review {
+  name: string | null
+  stars: number
+  at: number | null
+  text: string | null
+  reply: string | null
+  photos: Photo[]
+}
+
 export interface PlaceDetail {
   key: string
+  kind: number
+  photos: Photo[]
+  top_reviews: Review[]
   name: string
   category: string | null
   categories: string | null
@@ -284,6 +303,7 @@ export interface PlaceDetail {
   lng: number | null
   city: string | null
   details_at: string | null
+  website_checked_at: string | null
   last_seen: string
   lead_score: number
   lead_stage: LeadStage | null

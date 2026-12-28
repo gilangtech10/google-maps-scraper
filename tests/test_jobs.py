@@ -105,7 +105,6 @@ def test_rejects_bad_jobs(client):
     assert client.post("/api/jobs", json={"villages": []}).status_code == 422
     assert client.post("/api/jobs", json={"villages": ["31.71"]}).status_code == 422
     assert client.post("/api/jobs", json={"villages": [CIDENG], "depth": "Endless"}).status_code == 422
-    assert client.post("/api/places/enrich", json={"mode": "emails"}).status_code == 409
 
 
 def test_live_events(client, services, google):

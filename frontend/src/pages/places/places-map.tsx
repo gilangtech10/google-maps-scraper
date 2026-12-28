@@ -1,13 +1,15 @@
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
-import { useRing } from '@/components/map/place-card'
+import { KindLegend } from '@/components/map/kind-legend'
+import { usePin } from '@/components/map/pin'
 import { MOST, placesAt, trackDots } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { placeQuery } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { pointBounds, type PointSet } from '@/lib/geo'
 import { num } from '@/lib/format'
@@ -16,6 +18,7 @@ import { useFilters } from '@/store/filters'
 
 /** Every place that matches the filters, on the map. Shares its filters and detail panel with the table. */
 export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
+  const client = useQueryClient()
   const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
@@ -29,9 +32,9 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
   const latest = useRef<PointSet | undefined>(undefined)
 
   const onReady = useCallback(({ map, ink }: MapView) => {
-    const layer = new PointsLayer('places', ink.green, ink.orange)
+    const layer = new PointsLayer('places', ink)
     map.addLayer(layer, belowLabels(map))
-    const stop = trackDots(map, () => latest.current, 9)
+    const stop = trackDots(map, client, () => latest.current, 9)
     map.on('click', (e) => {
       const set = latest.current
       if (!set) return
@@ -41,7 +44,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
     })
     setView({ map, ink, layer })
     return () => { stop(); setView(null) }
-  }, [])
+  }, [client])
 
   const fitted = useRef(false)
   const single = useRef(selected !== null)
@@ -49,7 +52,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
   useEffect(() => {
     latest.current = points.data
     if (!view || !points.data) return
-    view.layer.set(points.data.positions)
+    view.layer.set(points.data.positions, points.data.kinds)
     if (points.isPlaceholderData) return
     setStack([])
     const bounds = pointBounds(points.data)
@@ -58,8 +61,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
   }, [view, points.data, points.isPlaceholderData])
 
   // the selected place, wherever it was picked: here, in the list or in the table
-  const place = useQuery({ queryKey: ['places', 'detail', selected], queryFn: () => api.place(selected!), enabled: !!selected }).data
-  useRing(view?.map, selected && place?.key === selected ? place : undefined)
+  const place = usePin(view?.map, selected, false)
   useEffect(() => {
     if (!view || !selected || place?.key !== selected || place.lng === null || place.lat === null) return
     const at: [number, number] = [place.lng, place.lat]
@@ -77,6 +79,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
       {points.data?.count === 0 && !points.isFetching && (
         <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
       )}
+      <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend /></div>
       {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
     </MapCanvas>
   )
@@ -84,7 +87,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
 
 /** Several businesses on one spot, such as a mall or an office block. */
 function Stack({ keys, selected, onClose }: { keys: string[]; selected: string | null; onClose: () => void }) {
-  const places = useQueries({ queries: keys.map((key) => ({ queryKey: ['places', 'detail', key], queryFn: () => api.place(key) })) })
+  const places = useQueries({ queries: keys.map((key) => placeQuery(key)) })
   return (
     <section aria-label="Places at this spot" className="absolute top-3 left-3 flex max-h-[70%] w-72 flex-col rounded-lg border bg-card">
       <header className="flex h-10 shrink-0 items-center justify-between border-b pr-1.5 pl-3 text-sm font-medium">

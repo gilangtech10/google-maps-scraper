@@ -24,7 +24,9 @@ A Windows desktop app that collects business data from Google Maps village by vi
   you pick from first contact to won or lost, with notes, follow-up days and a ready-made WhatsApp message.
 - **Market**: compares areas for a category, or categories for an area, and points out where there are fewer places than
   usual while the ones there are popular.
-- **Enrich**: find emails and social accounts on each website, or fetch opening hours, prices and ratings.
+- **Click any dot** on a map to open the place in a sidebar. *Full info* then gets the latest from Google: photos, Street View,
+  opening hours, prices and top reviews, and looks for an email on the website.
+- **Maps you can read**: dots are coloured by kind of business, and turn into icons at street level.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
 - **Schedules**: repeat a scan every day, week or 30 days while the app is open, and see which places are new, have
@@ -78,7 +80,7 @@ React UI  <-- HTTP + WebSocket -->  FastAPI  -->  Runner  -->  Engine (8 workers
   centre of the screen, so dots stay steady at street level. The outlines of 83,194 villages ship with the app
   in a 29 MB file, which keeps region picking working offline.
 - **Local only**: the server listens on 127.0.0.1, checks the host, and needs a token created at each launch.
-  Besides Google and the websites you choose to visit, the app only contacts OpenFreeMap for street tiles, and
+  Besides Google (photos included) and the websites you choose to visit, the app only contacts OpenFreeMap for street tiles, and
   that can be turned off.
 - Every query's state lives in the database, so a crash loses nothing.
 

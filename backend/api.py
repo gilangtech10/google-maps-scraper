@@ -14,10 +14,12 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from . import backup, market, shapes
-from .core import db, wilayah
+from .core import db, parser, wilayah
 from .core.config import SPEED_PROFILES
 from .core.engine import KETELITIAN
+from .core.kinds import kind_of
 from .exporter import FORMATS, XLSX_MAX_ROWS
+from .lookup import LookupFailed
 from .scans import clean_keywords, create_scan, scan_name
 from .scheduler import first_run, next_run
 from .services import Busy, Services
@@ -477,12 +479,13 @@ def count_places(body: PlaceFilter, request: Request):
 
 @router.post("/places/points")
 def place_points(body: PlaceFilter, request: Request):
-    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys."""
+    """Every matching place as compact binary: count (uint32), padding, int32 lng/lat pairs, 16-byte keys, 1-byte kinds."""
     with ready(request).pool.connection() as conn:
-        coords, keys = db.map_points(conn, body.to_db())
+        coords, keys, kinds = db.map_points(conn, body.to_db())
     swapped = array("i", coords)
     swapped.byteswap()      # PostgreSQL writes big-endian, browsers read little-endian
-    return Response(struct.pack("<II", len(swapped) // 2, 0) + swapped.tobytes() + keys, media_type="application/octet-stream")
+    return Response(struct.pack("<II", len(swapped) // 2, 0) + swapped.tobytes() + keys + kinds,
+                    media_type="application/octet-stream")
 
 
 class FacetQuery(BaseModel):
@@ -509,51 +512,58 @@ def facets(body: FacetQuery, request: Request):
     return sorted(items, key=lambda x: x["label"].casefold())
 
 
+def _place(conn, key: str) -> dict:
+    cols = ", ".join(db.col_sql(c.db) for c in COLUMNS)
+    row = conn.execute(f"SELECT coalesce(payload_detail, payload_mentah), {cols} FROM places WHERE place_key = %s",
+                       (key,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "This place is no longer in the database.")
+    payload, *values = row
+    payload = parser.decompress(payload)
+    history = conn.execute("SELECT sampai, rating, jumlah_ulasan, status FROM place_history WHERE place_key = %s "
+                           "ORDER BY sampai", (key,)).fetchall()
+    out = {DB_TO_KEY[c.db]: public_value(c.db, v) for c, v in zip(COLUMNS, values)}
+    out["city"] = out["city"] and region_label(out["city"])
+    return {"key": key, **out, "kind": kind_of(out["category"]),
+            "photos": parser.parse_photos(payload), "top_reviews": parser.parse_reviews(payload),
+            "history": [{"date": d, "rating": public_value("rating", r), "reviews": n,
+                         "status": public_value("status", st)} for d, r, n, st in history],
+            "same_phone": [{"key": k, "name": n, "lead_stage": public_value("tahap", t)} for k, n, t in db.same_phone(conn, key)]}
+
+
 @router.get("/places/{key}")
 def place(key: str, request: Request):
-    cols = ", ".join(db.col_sql(c.db) for c in COLUMNS)
     with ready(request).pool.connection() as conn:
-        cur = conn.execute(f"SELECT {cols} FROM places WHERE place_key = %s", (key,))
-        row = cur.fetchone()
-        if row is None:
-            raise HTTPException(404, "This place is no longer in the database.")
-        history = conn.execute("SELECT sampai, rating, jumlah_ulasan, status FROM place_history WHERE place_key = %s "
-                               "ORDER BY sampai", (key,)).fetchall()
-        twins = db.same_phone(conn, key)
-    out = {DB_TO_KEY[c.db]: public_value(c.db, v) for c, v in zip(COLUMNS, row)}
-    out["city"] = out["city"] and region_label(out["city"])
-    return {"key": key, **out, "history": [{"date": d, "rating": public_value("rating", r), "reviews": n,
-                                            "status": public_value("status", st)} for d, r, n, st in history],
-            "same_phone": [{"key": k, "name": n, "lead_stage": public_value("tahap", t)} for k, n, t in twins]}
+        return _place(conn, key)
 
 
-class EnrichRequest(BaseModel):
-    mode: Literal["details", "emails"]
-    filter: PlaceFilter = PlaceFilter()
-
-
-ENRICH = {"details": ("detail", "Details", db.count_for_detail), "emails": ("email", "Emails & socials", db.count_for_email)}
-
-
-@router.post("/places/enrich/count")
-def enrich_count(body: EnrichRequest, request: Request):
-    with ready(request).pool.connection() as conn:
-        return {"count": ENRICH[body.mode][2](conn, body.filter.to_db())}
-
-
-@router.post("/places/enrich", status_code=201)
-def enrich(body: EnrichRequest, request: Request):
+@router.post("/places/{key}/details")
+def fetch_details(key: str, request: Request):
+    """Everything Google shows about one place, as it is right now."""
     s = ready_for_job(request)
-    mode, label, count = ENRICH[body.mode]
-    f = body.filter
     with s.pool.connection() as conn:
-        if count(conn, f.to_db()) == 0:
-            raise HTTPException(409, "Every place in this filter has already been processed.")
-        words = [f.search, f.category, f.village, f.district, f.city and region_label(f.city), f.province,
-                 f.job_id and f"job #{f.job_id}"]
-        jid = db.create_job(conn, f"{label}: {', '.join(str(w) for w in words if w) or 'all places'}", mode,
-                            {"filter": f.to_db()})
-    return {"id": jid, "outcome": s.runner.run(jid)}
+        _place(conn, key)       # 404 before asking Google
+    try:
+        found = s.lookup.detail(key)
+    except LookupFailed as exc:
+        raise HTTPException(503, str(exc)) from None
+    with s.pool.connection() as conn:
+        db.update_detail(conn, found)
+        return _place(conn, key)
+
+
+@router.post("/places/{key}/contacts")
+def fetch_contacts(key: str, request: Request):
+    """Looks for an email and social accounts on the place's own website."""
+    s = ready_for_job(request)
+    with s.pool.connection() as conn:
+        website = _place(conn, key)["website"]
+    if website:
+        found = s.lookup.contacts(website)
+        with s.pool.connection() as conn:
+            db.update_contacts(conn, key, found)
+    with s.pool.connection() as conn:
+        return _place(conn, key)
 
 
 # ---- leads --------------------------------------------------------------------

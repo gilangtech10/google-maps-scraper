@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { setPalette, setTheme } from '@/lib/theme'
@@ -14,6 +14,9 @@ export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: api.stats
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: api.overview })
 export const useOptions = () => useQuery({ queryKey: ['options'], queryFn: api.options, staleTime: Infinity })
 export const useJobs = () => useQuery({ queryKey: ['jobs'], queryFn: api.jobs })
+
+/** One place. The map, its hover label, the pin and the sidebar all share what this loads. */
+export const placeQuery = (key: string) => queryOptions({ queryKey: ['places', 'detail', key], queryFn: () => api.place(key) })
 
 export const useLeads = () => useQuery({ queryKey: ['leads'], queryFn: api.leads })
 
