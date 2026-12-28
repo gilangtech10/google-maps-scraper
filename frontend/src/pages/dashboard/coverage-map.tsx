@@ -1,13 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { ExpandIcon, ZoomOutIcon } from 'lucide-react'
 import type { PointLike } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { placesAt, trackDots } from '@/components/map/place-dots'
+import { placesAt } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { addRegions, setRegions } from '@/components/map/region-layers'
 import { Button } from '@/components/ui/button'
@@ -28,7 +29,6 @@ const oneDigit = (n: number) => { const unit = 10 ** Math.floor(Math.log10(n)); 
 
 /** A circle per city, its area matching the number of places collected. Zoomed in, every place is a dot that can be clicked. */
 export default function CoverageMap({ selected, onPick }: { selected: string | null; onPick: (keys: string[]) => void }) {
-  const client = useQueryClient()
   const navigate = useNavigate()
   const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -71,7 +71,6 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
       if (map.getZoom() < CLOSE) map.getCanvas().style.cursor = code ? 'pointer' : ''
     })
     map.on('mouseout', () => point(null))
-    const stopDots = trackDots(map, client, () => latest.current.points, CLOSE)
     const zoomed = () => {
       if (map.getZoom() >= CLOSE) outline(null)
       const dots = map.getZoom() >= DOTS
@@ -92,8 +91,8 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
       if (camera) map.easeTo({ center: camera.center, zoom: Math.max(CLOSE + 0.5, camera.zoom ?? 0), duration: 900 })
     })
     setView({ map, ink, layer })
-    return () => { stopDots(); setView(null) }
-  }, [client, onPick])
+    return () => setView(null)
+  }, [onPick])
 
   useEffect(() => {
     if (!view || !shapes) return
@@ -119,6 +118,7 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
           <ExpandIcon data-icon="inline-start" />Full map
         </Button>
       </div>
+      <HoverCard map={view?.map} latest={() => latest.current.points} minZoom={CLOSE} />
       <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2 text-xs text-muted-foreground">
         {city && (
           <div className="flex min-w-36 flex-col text-sm">

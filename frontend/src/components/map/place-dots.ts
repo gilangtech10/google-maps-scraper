@@ -1,12 +1,9 @@
-import type { QueryClient } from '@tanstack/react-query'
-import { type Map, Marker } from 'maplibre-gl'
-import { placeQuery } from '@/hooks/queries'
-import { dec } from '@/lib/format'
+import type { Map } from 'maplibre-gl'
 import { placesNear, type PointSet } from '@/lib/geo'
 import { dotSize } from './points-layer'
 
 const REACH = 9 // pixels around the pointer, at least
-const NAME_AFTER = 90 // milliseconds of rest before the name is looked up
+const REST = 90 // milliseconds the pointer stays on a dot before it counts
 export const MOST = 25
 const reach = (zoom: number) => Math.max(REACH, dotSize(zoom) / 2)
 
@@ -19,32 +16,24 @@ export function placesAt(set: PointSet, lng: number, lat: number, zoom: number):
   return near.filter((i) => Math.abs(set.lngLat(i)[0] - x) < 2e-5 && Math.abs(set.lngLat(i)[1] - y) < 2e-5).map(set.key)
 }
 
-/** Shows a hand and the name over dots that can be clicked. Returns the clean-up. */
-export function trackDots(map: Map, client: QueryClient, latest: () => PointSet | undefined, minZoom: number) {
+export interface Hovered {
+  key: string
+  others: number // more places on the same spot
+  x: number // the middle of the dot, in pixels from the corner of the map
+  y: number
+  gap: number // from there to the edge of the dot
+}
+
+/** Shows a hand over dots that can be clicked and reports the one the pointer rests on. Returns the clean-up. */
+export function trackDots(map: Map, latest: () => PointSet | undefined, minZoom: number, onHover: (dot: Hovered | null) => void) {
   let frame = 0
   let timer = 0
   let over: string | null = null
-  const element = document.createElement('div')
-  element.className = 'pointer-events-none z-10 max-w-64 rounded-md border bg-popover px-2.5 py-1.5 text-sm text-popover-foreground shadow-md'
-  const label = new Marker({ element, anchor: 'bottom' })
-
-  const show = async (set: PointSet, i: number, key: string) => {
-    const place = await client.fetchQuery(placeQuery(key)).catch(() => null)
-    if (!place || over !== key) return
-    const name = document.createElement('div')
-    name.className = 'truncate font-medium'
-    name.textContent = place.name
-    const note = document.createElement('div')
-    note.className = 'truncate text-xs text-muted-foreground'
-    note.textContent = [place.category, place.rating !== null && `★ ${dec(place.rating)}`].filter(Boolean).join('  ')
-    element.replaceChildren(name, note)
-    label.setOffset([0, -dotSize(map.getZoom()) / 2 - 6]).setLngLat(set.lngLat(i)).addTo(map)
-  }
   const leave = () => {
     cancelAnimationFrame(frame)
     clearTimeout(timer)
+    if (over !== null) onHover(null)
     over = null
-    label.remove()
   }
   const move = map.on('mousemove', (e) => {
     cancelAnimationFrame(frame)
@@ -58,9 +47,14 @@ export function trackDots(map: Map, client: QueryClient, latest: () => PointSet 
       if (key === over) return
       leave()
       over = key
-      if (key) timer = window.setTimeout(() => void show(set!, hit!, key), NAME_AFTER)
+      if (!key) return
+      timer = window.setTimeout(() => {
+        const at = set!.lngLat(hit!)
+        const { x, y } = map.project(at)
+        onHover({ key, others: placesAt(set!, ...at, zoom).length - 1, x, y, gap: dotSize(zoom) / 2 + 6 })
+      }, REST)
     })
   })
-  const subscriptions = [move, map.on('mouseout', leave), map.on('zoomstart', leave), map.on('click', leave)]
+  const subscriptions = [move, map.on('mouseout', leave), map.on('movestart', leave), map.on('click', leave)]
   return () => { leave(); subscriptions.forEach((s) => s.unsubscribe()) }
 }

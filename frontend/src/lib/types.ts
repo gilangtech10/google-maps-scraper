@@ -302,6 +302,7 @@ export interface PlaceDetail {
   lat: number | null
   lng: number | null
   city: string | null
+  province: string | null
   details_at: string | null
   website_checked_at: string | null
   last_seen: string

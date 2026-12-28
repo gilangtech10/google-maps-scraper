@@ -26,7 +26,8 @@ A Windows desktop app that collects business data from Google Maps village by vi
   usual while the ones there are popular.
 - **Click any dot** on a map to open the place in a sidebar. *Full info* then gets the latest from Google: photos, Street View,
   opening hours, prices and top reviews, and looks for an email on the website.
-- **Maps you can read**: dots are coloured by kind of business, and turn into icons at street level.
+- **Maps you can read**: dots are coloured by kind of business and turn into icons at street level. Point at one for its photo,
+  rating, whether it is open right now, and how to reach it.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
 - **Schedules**: repeat a scan every day, week or 30 days while the app is open, and see which places are new, have

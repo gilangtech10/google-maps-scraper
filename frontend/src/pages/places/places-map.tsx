@@ -1,11 +1,12 @@
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { MOST, placesAt, trackDots } from '@/components/map/place-dots'
+import { MOST, placesAt } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -18,7 +19,6 @@ import { useFilters } from '@/store/filters'
 
 /** Every place that matches the filters, on the map. Shares its filters and detail panel with the table. */
 export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
-  const client = useQueryClient()
   const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
@@ -34,7 +34,6 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
   const onReady = useCallback(({ map, ink }: MapView) => {
     const layer = new PointsLayer('places', ink)
     map.addLayer(layer, belowLabels(map))
-    const stop = trackDots(map, client, () => latest.current, 9)
     map.on('click', (e) => {
       const set = latest.current
       if (!set) return
@@ -43,8 +42,8 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
       useFilters.getState().select(keys.length === 1 ? keys[0] : null)
     })
     setView({ map, ink, layer })
-    return () => { stop(); setView(null) }
-  }, [client])
+    return () => setView(null)
+  }, [])
 
   const fitted = useRef(false)
   const single = useRef(selected !== null)
@@ -80,6 +79,7 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
         <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
       )}
       <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend /></div>
+      <HoverCard map={view?.map} latest={() => latest.current} minZoom={9} />
       {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
     </MapCanvas>
   )

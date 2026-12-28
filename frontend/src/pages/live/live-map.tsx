@@ -1,10 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
+import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { placesAt, trackDots } from '@/components/map/place-dots'
+import { placesAt } from '@/components/map/place-dots'
 import { PointsLayer } from '@/components/map/points-layer'
 import { addRegions, setRegions, trackHover } from '@/components/map/region-layers'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,7 +21,6 @@ const STATE = { pending: 0, running: 1, saturated: 2, completed: 2 }
 export default function LiveMap({ jobId, areas, selected, onPick }: {
   jobId: number; areas: JobArea[] | undefined; selected: string | null; onPick: (keys: string[]) => void
 }) {
-  const client = useQueryClient()
   const [view, setView] = useState<(MapView & { points: PointsLayer }) | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const shapes = useQuery({ queryKey: ['job-shapes', jobId], queryFn: () => api.jobShapes(jobId), staleTime: Infinity }).data
@@ -36,7 +36,6 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
     const points = new PointsLayer('places', ink)
     map.addLayer(points, belowLabels(map))
     const stopHover = trackHover(map, setHovered)
-    const stopDots = trackDots(map, client, () => known.current.set, 0)
     map.on('click', async (e) => {
       if (known.current.stale) {
         // new dots arrive without their identity: ask for it only when somebody wants to know
@@ -47,8 +46,8 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
       if (known.current.set) onPick(placesAt(known.current.set, e.lngLat.lng, e.lngLat.lat, map.getZoom()))
     })
     setView({ map, ink, points })
-    return () => { stopHover(); stopDots(); setView(null) }
-  }, [jobId, client, onPick])
+    return () => { stopHover(); setView(null) }
+  }, [jobId, onPick])
   usePin(view?.map, selected)
 
   useEffect(() => {
@@ -95,6 +94,7 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
   if (!bounds) return <div className="flex-1 p-5"><Skeleton className="h-full" /></div>
   return (
     <MapCanvas label="Map of the villages in this job" bounds={bounds} onReady={onReady}>
+      <HoverCard map={view?.map} latest={() => known.current.set} minZoom={0} />
       <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend /></div>
       {area && (
         <div className="pointer-events-none absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">
