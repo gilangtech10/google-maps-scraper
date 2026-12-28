@@ -4,7 +4,7 @@ import { INITIAL, reduce } from '@/store/live'
 import { tally, tickOf } from '@/store/selection'
 import { contourPaths } from './contours'
 import { estimate, parseKeywords } from './estimate'
-import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, whatsappUrl } from './format'
+import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, upcoming, whatsappUrl } from './format'
 import { byStage, isDue } from './leads'
 import { PALETTES, retint } from './palette'
 import type { Lead } from './types'
@@ -20,6 +20,12 @@ describe('formatting', () => {
     expect(minutesRange(0.2, 0.5)).toBe('under 1 min')
     expect(minutesRange(30, 120)).toBe('30 min – 2,0 hours')
     expect(relative('2026-01-01T00:00:00Z', Date.parse('2026-01-02T01:00:00Z'))).toBe('1 day ago')
+  })
+  it('names the next days', () => {
+    const now = new Date(2026, 11, 31, 23, 30)
+    expect(upcoming('2026-12-31T23:45:00', now)).toBe('today, 23:45')
+    expect(upcoming('2027-01-01T03:00:00', now)).toBe('tomorrow, 03:00')
+    expect(upcoming('2027-01-04T03:00:00', now)).toBe('4 Jan 2027, 03:00')
   })
   it('only links to the web', () => {
     expect(safeUrl('javascript:alert(1)')).toBeUndefined()

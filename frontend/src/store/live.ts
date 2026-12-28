@@ -14,6 +14,7 @@ export type LiveEvent =
   | { type: 'log'; data: string }
   | { type: 'area'; data: Pick<JobArea, 'code' | 'status' | 'queries' | 'found'> & { job_id: number } }
   | { type: 'job_finished'; data: { job_id: number; status: JobStatus } }
+  | { type: 'schedule'; data: { name: string; outcome: 'running' | 'queued' } }
   | { type: 'export'; data: ExportEvent }
   | { type: 'close_requested'; data: object }
 

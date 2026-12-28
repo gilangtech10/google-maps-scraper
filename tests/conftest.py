@@ -43,6 +43,7 @@ def client(services):
     assert services.runner.wait_idle(10)
     with services.pool.connection() as conn:
         # not TRUNCATE: its exclusive lock can deadlock with the start-up cache warm-up
+        conn.execute("DELETE FROM jadwal")
         conn.execute("DELETE FROM places")
         conn.execute("DELETE FROM jobs")
     services.cache.clear()

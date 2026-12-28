@@ -1,11 +1,12 @@
-import { useMutation } from '@tanstack/react-query'
-import { PlayIcon } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { CalendarClockIcon, PlayIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Confirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,10 +14,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { showError, useOptions, useSaveSettings, useSettings } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { estimate, parseKeywords } from '@/lib/estimate'
-import { dec, minutesRange, num, plural } from '@/lib/format'
+import { dec, minutesRange, num, plural, upcoming } from '@/lib/format'
+import type { Every } from '@/lib/types'
 import { useLive } from '@/store/live'
 import { useSelection } from '@/store/selection'
 
+const REPEAT = { once: 'Once', 1: 'Daily', 7: 'Weekly', 30: '30 days' }
 const LARGE_JOB = 30_000
 
 const DEPTH_HINT: Record<string, string> = {
@@ -33,6 +36,9 @@ export function SetupPanel() {
   const { codes, counts, mode, keywords: text, clear, setMode, setKeywords } = useSelection()
   const busy = useLive((s) => s.runner.job_id !== null)
   const [confirming, setConfirming] = useState(false)
+  const [repeat, setRepeat] = useState<keyof typeof REPEAT>('once')
+  const [time, setTime] = useState('22:00')
+  const client = useQueryClient()
 
   const keywords = mode === 'keyword' ? parseKeywords(text) : []
   const speed = options.data?.speeds.find((s) => s.name === settings.speed)
@@ -40,13 +46,24 @@ export function SetupPanel() {
   const est = estimate(codes.size, keywords.length, depth?.max_queries ?? 700, speed?.rate ?? 6)
   const cities = [...counts.keys()].filter((c) => c.split('.').length === 2).length
   const missing = codes.size === 0 ? 'Tick at least one region to start.'
-    : mode === 'keyword' && !keywords.length ? 'Type at least one keyword.' : null
+    : mode === 'keyword' && !keywords.length ? 'Type at least one keyword.'
+    : repeat !== 'once' && !time ? 'Pick a time.' : null
 
+  const scan = () => ({
+    villages: [...codes].sort(), keywords, depth: settings.depth, find_emails: settings.find_emails, fetch_details: settings.fetch_details,
+  })
+  const plan = useMutation({
+    mutationFn: (every: Every) => api.createSchedule({ ...scan(), every, time }),
+    onSuccess: (r) => {
+      toast.success('Scan scheduled', { description: `First run ${upcoming(r.next_at)}.` })
+      void client.invalidateQueries({ queryKey: ['schedules'] })
+      void navigate('/schedules')
+      clear()
+    },
+    onError: showError('The scan could not be scheduled'),
+  })
   const start = useMutation({
-    mutationFn: () => api.createJob({
-      villages: [...codes].sort(), keywords, depth: settings.depth, find_emails: settings.find_emails,
-      fetch_details: settings.fetch_details,
-    }),
+    mutationFn: () => api.createJob(scan()),
     onSuccess: (r) => {
       if (r.outcome === 'queued') toast.success('Added to the queue', { description: 'It starts when the current job is done.' })
       else void navigate('/live')
@@ -54,6 +71,10 @@ export function SetupPanel() {
     },
     onError: showError('The scan could not start'),
   })
+
+  const go = () => (repeat === 'once' ? start.mutate() : plan.mutate(repeat))
+  const pending = start.isPending || plan.isPending
+  const action = repeat !== 'once' ? 'Schedule scan' : busy ? 'Add to queue' : 'Start scan'
 
   return (
     <aside className="flex w-[18.5rem] shrink-0 xl:w-[21rem] flex-col border-l bg-card" aria-label="Scan setup">
@@ -113,6 +134,20 @@ export function SetupPanel() {
             </FieldDescription>
           </Field>
 
+          <Field>
+            <FieldLabel id="repeat-label">Repeat</FieldLabel>
+            <ToggleGroup type="single" variant="outline" value={String(repeat)} aria-labelledby="repeat-label" className="w-full"
+              onValueChange={(v) => v && setRepeat(v === 'once' ? v : (Number(v) as Every))}>
+              {(['once', 1, 7, 30] as const).map((r) => <ToggleGroupItem key={r} value={String(r)} className="flex-1 px-1.5">{REPEAT[r]}</ToggleGroupItem>)}
+            </ToggleGroup>
+            {repeat !== 'once' && (
+              <>
+                <Input type="time" aria-label="Start time" value={time} onChange={(e) => setTime(e.target.value)} />
+                <FieldDescription>Runs while the app is open. A run you miss starts the next time you open it.</FieldDescription>
+              </>
+            )}
+          </Field>
+
           <FieldSet>
             <FieldLegend variant="label">When the scan is done</FieldLegend>
             <Field orientation="horizontal">
@@ -142,15 +177,14 @@ export function SetupPanel() {
             </>
           )}
         </p>
-        <Button size="lg" disabled={!!missing || start.isPending}
-          onClick={() => (est.requests[1] > LARGE_JOB ? setConfirming(true) : start.mutate())}>
-          {start.isPending ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-          {busy ? 'Add to queue' : 'Start scan'}
+        <Button size="lg" disabled={!!missing || pending} onClick={() => (est.requests[1] > LARGE_JOB ? setConfirming(true) : go())}>
+          {pending ? <Spinner data-icon="inline-start" /> : repeat === 'once' ? <PlayIcon data-icon="inline-start" /> : <CalendarClockIcon data-icon="inline-start" />}
+          {action}
         </Button>
       </div>
       <Confirm open={confirming} onOpenChange={setConfirming} title="This is a big one"
-        description={`It may need up to ${num(est.requests[1])} requests, or about ${dec(est.minutes[1] / 60)} hours. You can stop at any time and resume later from Jobs.`}
-        action={busy ? 'Add to queue' : 'Start scan'} onConfirm={() => start.mutate()} />
+        description={`${repeat === 'once' ? 'It' : 'Every run'} may need up to ${num(est.requests[1])} requests, or about ${dec(est.minutes[1] / 60)} hours. You can stop at any time and resume later from Jobs.`}
+        action={action} onConfirm={go} />
     </aside>
   )
 }

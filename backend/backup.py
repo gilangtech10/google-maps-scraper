@@ -19,7 +19,7 @@ FORMAT = 1
 MANIFEST = "manifest.json"
 DATA = ["places", "place_categories", "place_history", "leads", "kategori_sapu"]
 # numbered per database, so they can only be restored where there are no jobs yet
-JOBS = ["jobs", "job_areas", "tasks", "place_sources"]
+JOBS = ["jobs", "job_areas", "tasks", "place_sources", "jadwal"]
 CHUNK = 1 << 20
 
 
@@ -113,7 +113,7 @@ def restore(path: Path, tick) -> None:
                     raise NotABackup("This backup was made by a newer version of the app. Update the app first.")
                 _restore_table(conn, z, table, columns, tick)
             if not has_jobs:
-                for table in ("jobs", "tasks"):
+                for table in ("jobs", "tasks", "jadwal"):
                     conn.execute(sql.SQL("SELECT setval(pg_get_serial_sequence({}, 'id'), max(id)) FROM {} "
                                          "HAVING max(id) IS NOT NULL").format(sql.Literal(table), sql.Identifier(table)))
                 db.recover_running(conn)

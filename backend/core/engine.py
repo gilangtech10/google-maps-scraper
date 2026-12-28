@@ -220,7 +220,12 @@ class Engine:
             elif st == "selesai":
                 area.done += 1
                 area.recent.append(baru)
-        area.known = db.known_in_area(conn, area.kode)
+        if (job["params"] or {}).get("segarkan"):
+            # scan terjadwal memperbarui semua tempat: jenuh dihitung dari yang sudah ditemui job ini,
+            # sebab wilayah yang sudah lengkap di DB akan langsung dianggap jenuh
+            area.known = db.seen_in_job(conn, job["id"], area.kode) if area.done else set()
+        else:
+            area.known = db.known_in_area(conn, area.kode)
         area.status = "berjalan"
         self.on_area({"code": area.kode, "status": area.status, "queries": area.done,
                       "found": len(area.known)})

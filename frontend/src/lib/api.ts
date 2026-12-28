@@ -1,7 +1,7 @@
 import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
-  AppSettings, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
-  RegionHit, RunnerState, Status,
+  AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  RegionHit, RunnerState, Schedule, Status,
 } from './types'
 
 /** The desktop shell writes a fresh token into the page on every launch; "dev" matches `app.py --serve`. */
@@ -83,6 +83,12 @@ export const api = {
   stopJob: () => call<RunnerState>('POST', '/jobs/stop'),
   unqueueJob: (id: number) => call<RunnerState>('POST', `/jobs/${id}/unqueue`),
   deleteJob: (id: number) => call('DELETE', `/jobs/${id}`),
+
+  schedules: () => call<Schedule[]>('GET', '/schedules'),
+  createSchedule: (s: NewJob & { every: Every; time: string }) => call<{ id: number; next_at: string }>('POST', '/schedules', s),
+  updateSchedule: (id: number, patch: Partial<Pick<Schedule, 'every' | 'time' | 'active'>>) => call<void>('PATCH', `/schedules/${id}`, patch),
+  runSchedule: (id: number) => call<Started>('POST', `/schedules/${id}/run`),
+  deleteSchedule: (id: number) => call<void>('DELETE', `/schedules/${id}`),
 
   places: (q: RowsRequest & { offset: number; limit: number }, signal?: AbortSignal) =>
     call<{ rows: PlaceRow[]; more: boolean }>('POST', '/places/query', q, signal),

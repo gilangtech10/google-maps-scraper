@@ -88,6 +88,25 @@ export interface Job {
   location: string | null
 }
 
+export type Every = 1 | 7 | 30
+
+export interface Schedule {
+  id: number
+  name: string
+  every: Every
+  time: string // "22:00", this computer's own time
+  next_at: string
+  active: boolean
+  last: {
+    id: number
+    status: JobStatus
+    started_at: string
+    new: number
+    closed: number
+    risers: { key: string; name: string; gained: number }[]
+  } | null
+}
+
 export interface JobArea {
   code: string
   name: string

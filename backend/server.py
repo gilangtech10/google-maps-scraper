@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .api import router
 from .core.config import ROOT
+from .scheduler import Scheduler
 from .services import Services
 
 DIST = ROOT / "frontend" / "dist"
@@ -42,17 +43,21 @@ def default_open_dialog(_file_type: str) -> Path | None:
 def create_app(services: Services | None = None, token: str | None = None, autoconnect: bool = True) -> FastAPI:
     services = services or Services()
     token = token or secrets.token_urlsafe(24)
+    scheduler = Scheduler(services)
 
     @asynccontextmanager
     async def lifespan(_app):
         if autoconnect:  # in the background, so the window appears immediately
             threading.Thread(target=services.connect, daemon=True).start()
+        scheduler.start()
         yield
+        scheduler.stop()
         await asyncio.to_thread(services.close)
 
     app = FastAPI(title="Google Maps Scraper", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None,
                   openapi_url=None)
     app.state.services = services
+    app.state.scheduler = scheduler
     app.state.token = token
     app.state.desktop = {"save_dialog": default_save_dialog, "open_dialog": default_open_dialog}
 

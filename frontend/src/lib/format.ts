@@ -32,6 +32,13 @@ export const dayOnly = (date: string) => day.format(new Date(`${date}T00:00`))
 export const today = (now = new Date()) =>
   [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
 
+/** "today, 22:00", "tomorrow, 03:00" or "4 Jan 2027, 03:00" */
+export function upcoming(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
+  return `${days === 0 ? 'today' : days === 1 ? 'tomorrow' : day.format(at)}, ${time.format(at)}`
+}
+
 export function relative(iso: string, now = Date.now()): string {
   const s = (now - new Date(iso).getTime()) / 1000
   if (s < 60) return 'just now'

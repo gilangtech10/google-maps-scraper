@@ -5,17 +5,21 @@ import struct
 import subprocess
 from array import array
 from datetime import date, datetime
+from datetime import time as clock
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from . import backup, shapes
 from .core import db, wilayah
-from .core.config import MAX_PAGES, SPEED_PROFILES
+from .core.config import SPEED_PROFILES
 from .core.engine import KETELITIAN
 from .exporter import FORMATS, XLSX_MAX_ROWS
+from .scans import clean_keywords, create_scan, scan_name
+from .scheduler import first_run, next_run
 from .services import Busy, Services
 from .vocab import BY_KEY, COLUMNS, DB_TO_KEY, LEAD_STAGES, MODES, job_status, public_value, region_label
 
@@ -260,32 +264,7 @@ class NewJob(BaseModel):
     fetch_details: bool = False
 
 
-def _describe_location(codes: list[str]) -> str:
-    """'Cideng, Gambir, Jakarta Pusat' or '24 villages, Jakarta Pusat'."""
-    W = wilayah.get()
-    first = W.by_kode[codes[0]]
-    if len(codes) == 1:
-        return f"{first.nama}, {W.by_kode[first.parent].nama}, {region_label(first.kota)}"
-    parts = [f"{len(codes)} villages"]
-    if len({W.by_kode[c].parent for c in codes}) == 1:
-        parts.append(W.by_kode[first.parent].nama)
-    cities = {W.by_kode[c].kota for c in codes}
-    parts.append(region_label(first.kota) if len(cities) == 1 else f"{len(cities)} cities")
-    return ", ".join(parts)
-
-
-def clean_keywords(raw: list[str]) -> list[str]:
-    out = []
-    for k in raw:
-        k = " ".join(k.split()).lower()[:120]
-        if k and k not in out:
-            out.append(k)
-    return out
-
-
-@router.post("/jobs", status_code=201)
-def create_job(body: NewJob, request: Request):
-    s = ready_for_job(request)
+def _checked(body: NewJob) -> dict:
     W = wilayah.get()
     codes = list(dict.fromkeys(body.villages))
     unknown = [c for c in codes if c not in W.by_kode or W.by_kode[c].level != 3]
@@ -293,17 +272,16 @@ def create_job(body: NewJob, request: Request):
         raise HTTPException(422, f"Unknown village code: {unknown[0]}")
     if body.depth not in KETELITIAN:
         raise HTTPException(422, "Unknown scan depth")
-    keywords = clean_keywords(body.keywords)
-    location = _describe_location(codes)
-    params = {"lokasi": location,
-              "lanjutan": ["email"] * body.find_emails + ["detail"] * body.fetch_details}
+    return {"villages": codes, "keywords": clean_keywords(body.keywords), "depth": body.depth, "find_emails": body.find_emails,
+            "fetch_details": body.fetch_details}
+
+
+@router.post("/jobs", status_code=201)
+def create_job(body: NewJob, request: Request):
+    s = ready_for_job(request)
+    scan = _checked(body)
     with s.pool.connection() as conn:
-        if keywords:
-            jid = db.create_job(conn, f"{', '.join(keywords)} @ {location}", "keyword",
-                                {**params, "keywords": keywords, "max_pages": MAX_PAGES}, codes)
-            db.add_tasks(conn, jid, [(c, k, 0) for c in codes for k in keywords])
-        else:
-            jid = db.create_job(conn, f"Full Scan @ {location}", "sapu", {**params, "ketelitian": body.depth}, codes)
+        jid = create_scan(conn, scan)
     return {"id": jid, "outcome": s.runner.run(jid)}
 
 
@@ -364,6 +342,79 @@ def delete_job(job_id: int, request: Request):
     with s.pool.connection() as conn:
         db.delete_job(conn, job_id)
     s.cache.clear()
+
+
+# ---- schedules ----------------------------------------------------------------
+Every = Literal[1, 7, 30]   # days
+
+
+class NewSchedule(NewJob):
+    every: Every
+    time: clock
+
+
+@router.get("/schedules")
+def schedules(request: Request):
+    out = []
+    with ready(request).pool.connection() as conn:
+        for sid, name, every, at, next_at, active, last in conn.execute(
+                "SELECT id, nama, tiap_hari, jam, berikutnya, aktif, job_terakhir FROM jadwal "
+                "ORDER BY aktif DESC, berikutnya, id").fetchall():
+            job = db.get_job(conn, last) if last is not None else None
+            out.append({"id": sid, "name": name, "every": every, "time": f"{at:%H:%M}", "next_at": next_at, "active": active,
+                        "last": job and {"id": last, "status": job_status(job["status"]), "started_at": job["dibuat_at"],
+                                         "new": job["total_baru"], **db.job_changes(conn, last)}})
+    return out
+
+
+@router.post("/schedules", status_code=201)
+def create_schedule(body: NewSchedule, request: Request):
+    scan = _checked(body)
+    next_at = first_run(datetime.now(), body.time)
+    with ready(request).pool.connection() as conn:
+        sid = conn.execute("INSERT INTO jadwal (nama, pemindaian, tiap_hari, jam, berikutnya) "
+                           "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                           (scan_name(scan), Jsonb(scan), body.every, body.time, next_at)).fetchone()[0]
+    return {"id": sid, "next_at": next_at}
+
+
+class SchedulePatch(BaseModel):
+    every: Every | None = None
+    time: clock | None = None
+    active: bool | None = None
+
+
+@router.patch("/schedules/{schedule_id}", status_code=204)
+def update_schedule(schedule_id: int, body: SchedulePatch, request: Request):
+    with ready(request).pool.connection() as conn, conn.transaction():
+        row = conn.execute("SELECT tiap_hari, jam, berikutnya, aktif FROM jadwal WHERE id = %s FOR UPDATE",
+                           (schedule_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "This schedule no longer exists.")
+        every, at, planned, active = row
+        now, new_every, new_at = datetime.now(), body.every or every, at if body.time is None else body.time
+        # another rhythm starts afresh; otherwise the plan keeps its day
+        next_at = first_run(now, new_at) if new_every != every else next_run(planned, now, every, new_at)
+        conn.execute("UPDATE jadwal SET tiap_hari = %s, jam = %s, berikutnya = %s, aktif = %s WHERE id = %s",
+                     (new_every, new_at, next_at, active if body.active is None else body.active, schedule_id))
+
+
+@router.post("/schedules/{schedule_id}/run")
+def run_schedule(schedule_id: int, request: Request):
+    s = ready_for_job(request)
+    with s.pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM jadwal WHERE id = %s", (schedule_id,)).fetchone() is None:
+            raise HTTPException(404, "This schedule no longer exists.")
+    job = request.app.state.scheduler.run_now(schedule_id)
+    if job is None:
+        raise HTTPException(409, "Its previous scan has not finished yet, or its villages no longer exist.")
+    return {"id": job, "outcome": "running" if s.runner.state()["job_id"] == job else "queued"}
+
+
+@router.delete("/schedules/{schedule_id}", status_code=204)
+def delete_schedule(schedule_id: int, request: Request):
+    with ready(request).pool.connection() as conn:
+        conn.execute("DELETE FROM jadwal WHERE id = %s", (schedule_id,))
 
 
 # ---- places -------------------------------------------------------------------

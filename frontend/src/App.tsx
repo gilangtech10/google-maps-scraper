@@ -19,6 +19,7 @@ import { JobsPage } from '@/pages/jobs'
 import { LeadsPage } from '@/pages/leads'
 import { LivePage } from '@/pages/live'
 import { PlacesPage } from '@/pages/places'
+import { SchedulesPage } from '@/pages/schedules'
 import { ScanPage } from '@/pages/scan'
 import { SettingsPage } from '@/pages/settings'
 import { useLive } from '@/store/live'
@@ -55,6 +56,7 @@ function Shell() {
           <Route path="/places" element={<PlacesPage />} />
           <Route path="/leads" element={<LeadsPage />} />
           <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/schedules" element={<SchedulesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

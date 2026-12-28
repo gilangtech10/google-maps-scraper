@@ -122,6 +122,19 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS tasks_job_status_idx ON tasks (job_id, status);
 
+-- Scan yang berulang sendiri. Waktunya waktu lokal komputer ini.
+CREATE TABLE IF NOT EXISTS jadwal (
+    id           serial PRIMARY KEY,
+    nama         text NOT NULL,
+    pemindaian   jsonb NOT NULL,            -- villages, keywords, depth, find_emails, fetch_details
+    tiap_hari    integer NOT NULL CHECK (tiap_hari > 0),
+    jam          time NOT NULL,
+    berikutnya   timestamp NOT NULL,
+    aktif        boolean NOT NULL DEFAULT true,
+    job_terakhir integer REFERENCES jobs(id) ON DELETE SET NULL,
+    dibuat_at    timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS place_sources (
     place_key      text NOT NULL REFERENCES places(place_key) ON DELETE CASCADE,
     job_id         integer NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -149,8 +162,11 @@ CREATE TABLE IF NOT EXISTS place_history (
     rating        numeric(2,1),
     jumlah_ulasan integer,
     status        text NOT NULL,
+    dicatat_at    timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (place_key, sampai)
 );
+ALTER TABLE place_history ADD COLUMN IF NOT EXISTS dicatat_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS place_history_waktu_idx ON place_history (dicatat_at);
 CREATE OR REPLACE FUNCTION catat_riwayat() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.last_seen::date < NEW.last_seen::date THEN
@@ -444,6 +460,17 @@ def delete_job(conn, job_id: int) -> None:
     conn.execute("DELETE FROM jobs WHERE id = %s", (job_id,))
 
 
+def job_changes(conn, job_id: int, top: int = 3) -> dict:
+    """Yang berubah selama sebuah job: jumlah tempat yang tutup dan kenaikan ulasan terbesar."""
+    found = ("FROM jobs j JOIN place_history h ON h.dicatat_at BETWEEN j.dibuat_at AND coalesce(j.selesai_at, now()) "
+             "JOIN places p USING (place_key) WHERE j.id = %s "
+             "AND EXISTS (SELECT 1 FROM place_sources s WHERE s.place_key = h.place_key AND s.job_id = j.id)")
+    closed = conn.execute(f"SELECT count(*) {found} AND h.status = 'aktif' AND p.status <> 'aktif'", (job_id,)).fetchone()[0]
+    risers = conn.execute(f"SELECT p.place_key, p.nama, p.jumlah_ulasan - h.jumlah_ulasan {found} "
+                          "AND p.jumlah_ulasan > h.jumlah_ulasan ORDER BY 3 DESC, 1 LIMIT %s", (job_id, top)).fetchall()
+    return {"closed": closed, "risers": [{"key": k, "name": n, "gained": g} for k, n, g in risers]}
+
+
 def recover_running(conn) -> None:
     """Job yang tercatat 'berjalan' saat aplikasi mati mendadak -> 'dijeda'."""
     conn.execute("UPDATE jobs SET status = 'dijeda' WHERE status = 'berjalan'")
@@ -654,6 +681,11 @@ def analyze(conn) -> None:
 
 def total_places(conn) -> int:
     return conn.execute("SELECT count(*) FROM places").fetchone()[0]
+
+
+def seen_in_job(conn, job_id: int, kode_kel: str) -> set[str]:
+    return {r[0] for r in conn.execute("SELECT place_key FROM places WHERE kode_kelurahan = %s AND place_key IN "
+                                       "(SELECT place_key FROM place_sources WHERE job_id = %s)", (kode_kel, job_id))}
 
 
 def known_in_area(conn, kode_kel: str) -> set[str]:

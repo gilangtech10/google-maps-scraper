@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { toast } from 'sonner'
 import { onExport } from '@/components/export-toast'
 import { token } from '@/lib/api'
 import type { JobArea, Status } from '@/lib/types'
@@ -30,6 +31,11 @@ export function useEvents() {
         if (e.data.kind === 'restore' && e.data.state === 'done') void client.invalidateQueries()
         return onExport(e.data)
       }
+      if (e.type === 'schedule') {
+        void client.invalidateQueries({ queryKey: ['schedules'] })
+        toast.info(e.data.outcome === 'running' ? 'A scheduled scan has started' : 'A scheduled scan joined the queue', { description: e.data.name })
+        return
+      }
       if (e.type === 'area') {
         const { job_id, ...area } = e.data
         client.setQueryData<JobArea[]>(['job-areas', job_id], (old) =>
@@ -53,7 +59,7 @@ export function useEvents() {
       if (e.type === 'phase' || e.type === 'snapshot') void client.invalidateQueries({ queryKey: ['status'] })
       if (e.type === 'runner') void client.invalidateQueries({ queryKey: ['jobs'] })
       if (e.type === 'job_finished') {
-        for (const key of ['jobs', 'regions', 'region-shapes', 'stats', 'overview', 'leads', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
+        for (const key of ['jobs', 'schedules', 'regions', 'region-shapes', 'stats', 'overview', 'leads', 'places', 'place-count', 'place-points', 'facets', 'job-areas'])
           void client.invalidateQueries({ queryKey: [key] })
       }
     }
