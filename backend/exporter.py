@@ -1,4 +1,4 @@
-"""Background export of the filtered places to CSV, Excel or GeoJSON."""
+"""Background file work: exports to CSV, Excel or GeoJSON, backups and restores."""
 
 import csv
 import itertools
@@ -11,6 +11,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
+from . import backup
 from .core import db
 from .hub import Hub
 from .vocab import BY_KEY, PLACE_STATUS_LABEL, public_value
@@ -120,19 +121,55 @@ def write_geojson(path: Path, keys: list[str], rows, tick) -> None:
 WRITERS = {"csv": write_csv, "xlsx": write_xlsx, "geojson": write_geojson}
 
 
+def _replace(path: Path, write, tick) -> None:
+    """Write next to the target and rename at the end: a cancelled or failed export
+    never leaves a half-written file under the name the user chose."""
+    part = path.with_name(path.name + ".part")
+    try:
+        write(part, tick)
+        os.replace(part, path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 class Exporter:
     def __init__(self, hub: Hub):
         self.hub = hub
         self._ids = itertools.count(1)
         self._cancel: dict[int, threading.Event] = {}
         self.finished: dict[int, Path] = {}
+        self.restoring = False
 
     def start(self, path: Path, fmt: str, db_filter: dict, keys: list[str], order: str, desc: bool,
               total: int) -> int:
+        def write(part: Path, tick) -> None:
+            cols = keys + ["lng", "lat"] if fmt == "geojson" else keys
+            with db.connect() as conn:
+                rows = db.iter_export(conn, db_filter, [BY_KEY[k].db for k in cols], order, desc)
+                try:
+                    next(rows)  # header with database labels; the writers use their own
+                    WRITERS[fmt](part, cols, rows, tick)
+                finally:
+                    rows.close()
+        return self._launch("export", path, total, lambda tick: _replace(path, write, tick))
+
+    def backup(self, path: Path, total: int) -> int:
+        return self._launch("backup", path, total, lambda tick: _replace(path, backup.write, tick))
+
+    def restore(self, path: Path, total: int, on_data_changed) -> int:
+        def work(tick) -> None:
+            try:
+                backup.restore(path, tick)
+                on_data_changed()
+            finally:
+                self.restoring = False
+        self.restoring = True
+        return self._launch("restore", path, total, work)
+
+    def _launch(self, kind: str, path: Path, total: int, work) -> int:
         eid = next(self._ids)
         self._cancel[eid] = threading.Event()
-        threading.Thread(target=self._run, args=(eid, path, fmt, db_filter, keys, order, desc, total),
-                         daemon=True, name=f"export-{eid}").start()
+        threading.Thread(target=self._run, args=(eid, kind, path, total, work), daemon=True, name=f"{kind}-{eid}").start()
         return eid
 
     @property
@@ -151,44 +188,31 @@ class Exporter:
         while self._cancel and time.monotonic() < end:
             time.sleep(0.05)
 
-    def _run(self, eid, path: Path, fmt, db_filter, keys, order, desc, total) -> None:
+    def _run(self, eid: int, kind: str, path: Path, total: int, work) -> None:
         done = 0
 
         def report(state: str, **extra):
-            self.hub.publish("export", {"id": eid, "state": state, "done": done, "total": total,
+            self.hub.publish("export", {"id": eid, "kind": kind, "state": state, "done": done, "total": total,
                                         "file": path.name, **extra})
 
-        def tick():
+        def tick(rows: int = 1):
             nonlocal done
-            done += 1
-            if done % 1000 == 0:
+            before, done = done, done + rows
+            if done // 1000 != before // 1000:
                 if self._cancel[eid].is_set():
                     raise Cancelled
                 report("running")
 
-        # write next to the target and rename at the end: a cancelled or failed export
-        # never leaves a half-written file under the name the user chose
-        part = path.with_name(path.name + ".part")
         report("running")
         try:
-            cols = keys + ["lng", "lat"] if fmt == "geojson" else keys
-            with db.connect() as conn:
-                rows = db.iter_export(conn, db_filter, [BY_KEY[k].db for k in cols], order, desc)
-                try:
-                    next(rows)  # header with database labels; the writers use their own
-                    WRITERS[fmt](part, cols, rows, tick)
-                finally:
-                    rows.close()
-            os.replace(part, path)
+            work(tick)
             self.finished[eid] = path
             report("done", folder=str(path.parent))
         except Cancelled:
-            part.unlink(missing_ok=True)
             report("cancelled")
         except Exception as exc:  # noqa: BLE001 - shown to the user
-            part.unlink(missing_ok=True)
-            message = ("The file is open in another program. Close it and export again."
-                       if isinstance(exc, PermissionError) else f"{type(exc).__name__}: {exc}")
+            message = ("The file is open in another program. Close it and try again." if isinstance(exc, PermissionError)
+                       else str(exc) if isinstance(exc, backup.NotABackup) else f"{type(exc).__name__}: {exc}")
             report("failed", error=message)
         finally:
             self._cancel.pop(eid, None)

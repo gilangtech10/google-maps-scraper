@@ -34,6 +34,11 @@ def default_save_dialog(name: str, _file_type: str) -> Path:
     return folder / name
 
 
+def default_open_dialog(_file_type: str) -> Path | None:
+    """During development: the newest backup in the exports folder."""
+    return max((ROOT / "exports").glob("*.zip"), key=lambda p: p.stat().st_mtime, default=None)
+
+
 def create_app(services: Services | None = None, token: str | None = None, autoconnect: bool = True) -> FastAPI:
     services = services or Services()
     token = token or secrets.token_urlsafe(24)
@@ -49,7 +54,7 @@ def create_app(services: Services | None = None, token: str | None = None, autoc
                   openapi_url=None)
     app.state.services = services
     app.state.token = token
-    app.state.desktop = {"save_dialog": default_save_dialog}
+    app.state.desktop = {"save_dialog": default_save_dialog, "open_dialog": default_open_dialog}
 
     # The server only listens on this computer, but any website open in a browser could
     # still try to reach it. The host check stops DNS rebinding; the per-launch token,

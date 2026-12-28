@@ -141,6 +141,28 @@ CREATE TABLE IF NOT EXISTS leads (
     diperbarui_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Nilai lama yang ditimpa scan berikutnya; "sampai" = hari terakhir nilai itu terlihat.
+-- Lewat trigger agar scan, detail, dan restore semuanya tercatat. Perubahan di hari yang sama diabaikan.
+CREATE TABLE IF NOT EXISTS place_history (
+    place_key     text NOT NULL REFERENCES places(place_key) ON DELETE CASCADE,
+    sampai        date NOT NULL,
+    rating        numeric(2,1),
+    jumlah_ulasan integer,
+    status        text NOT NULL,
+    PRIMARY KEY (place_key, sampai)
+);
+CREATE OR REPLACE FUNCTION catat_riwayat() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.last_seen::date < NEW.last_seen::date THEN
+        INSERT INTO place_history (place_key, sampai, rating, jumlah_ulasan, status)
+        VALUES (OLD.place_key, OLD.last_seen::date, OLD.rating, OLD.jumlah_ulasan, OLD.status) ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER places_riwayat AFTER UPDATE OF rating, jumlah_ulasan, status ON places FOR EACH ROW
+    WHEN ((OLD.rating, OLD.jumlah_ulasan, OLD.status) IS DISTINCT FROM (NEW.rating, NEW.jumlah_ulasan, NEW.status))
+    EXECUTE FUNCTION catat_riwayat();
+
 CREATE TABLE IF NOT EXISTS wilayah (
     kode           text PRIMARY KEY,
     nama           text NOT NULL,

@@ -1,10 +1,14 @@
-import type { ReactNode } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { type ReactNode, useState } from 'react'
+import { Confirm } from '@/components/confirm'
 import { PageHeader } from '@/components/page'
+import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
+import { showError, useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
 import { useSwitchDemo } from '@/hooks/use-demo'
+import { api } from '@/lib/api'
 import { num } from '@/lib/format'
 import { PALETTE_KEYS, PALETTES } from '@/lib/palette'
 import { useResolvedTheme } from '@/lib/theme'
@@ -16,6 +20,22 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
     <div className="flex items-center justify-between gap-8 py-4">
       <div><div className="text-sm font-medium">{title}</div>{hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}</div>
       <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
+function BackupButtons({ demo, running }: { demo: boolean; running: boolean }) {
+  const [asking, setAsking] = useState(false)
+  const backup = useMutation({ mutationFn: api.backup, onError: showError('No backup was made') })
+  const restore = useMutation({ mutationFn: api.restore, onError: showError('Nothing was restored') })
+  const busy = demo || backup.isPending || restore.isPending
+  return (
+    <div className="flex gap-2">
+      <Button variant="outline" disabled={busy} onClick={() => backup.mutate()}>Back up…</Button>
+      <Button variant="outline" disabled={busy || running} onClick={() => setAsking(true)}>Restore…</Button>
+      <Confirm open={asking} onOpenChange={setAsking} title="Restore a backup?" action="Choose a file"
+        description="Everything in the backup is added to your data. Nothing you have now is deleted, and where both have the same place or lead, the newer one is kept. Leads you removed after the backup come back."
+        onConfirm={() => restore.mutate()} />
     </div>
   )
 }
@@ -74,6 +94,11 @@ export function SettingsPage() {
           <Separator />
           <Row title="Database" hint={stats.data ? `${num(stats.data.places)} places stored on this computer` : undefined}>
             <code className="selectable font-mono text-sm text-muted-foreground">{d.user}@{d.host}:{d.port}/{d.name}</code>
+          </Row>
+          <Separator />
+          <Row title="Backup" hint={status.demo ? 'Switch off demo mode to back up your own data.'
+            : running ? 'Stop the running job to restore a backup.' : 'Saves your places, leads, notes and jobs in one file.'}>
+            <BackupButtons demo={status.demo} running={running} />
           </Row>
           <Separator />
           <Row title="About" hint="An independent project, not affiliated with or endorsed by Google.">

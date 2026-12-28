@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStatus } from '@/hooks/queries'
 import { api } from '@/lib/api'
-import { dec, num, plural, prettyUrl, relative, safeUrl, whatsappUrl } from '@/lib/format'
+import { dateTime, dayOnly, dec, num, plural, prettyUrl, relative, safeUrl, whatsappUrl } from '@/lib/format'
 import type { PlaceDetail } from '@/lib/types'
 import { LeadEditor } from './lead-editor'
 
@@ -81,6 +81,7 @@ function Details({ p }: { p: PlaceDetail }) {
       {(p.description || p.owner_description) && <p className="text-sm leading-relaxed text-pretty">{p.owner_description ?? p.description}</p>}
 
       {p.rating_breakdown && <Section title="Ratings"><Ratings counts={p.rating_breakdown} /></Section>}
+      {p.history.length > 0 && <Section title="Changes over time"><History p={p} /></Section>}
       {p.hours && (
         <Section title="Opening hours">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
@@ -125,6 +126,29 @@ function Line({ icon, copy, children }: { icon: ReactNode; copy?: string; childr
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="flex flex-col gap-2 border-t pt-4"><h3 className="text-sm font-medium">{title}</h3>{children}</section>
 )
+
+const STATUS = { open: null, permanently_closed: 'Permanently closed', temporarily_closed: 'Temporarily closed' }
+
+/** What earlier scans saw, the latest first, with the reviews gained since the scan before. */
+function History({ p }: { p: PlaceDetail }) {
+  const rows = [...p.history.map((h) => ({ ...h, day: dayOnly(h.date) })), { ...p, day: dateTime(p.last_seen).split(',')[0] }]
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {rows.map((r, i) => {
+        const gained = i > 0 && r.reviews !== null ? r.reviews - (rows[i - 1].reviews ?? r.reviews) : 0
+        return (
+          <li key={r.day} className="grid grid-cols-[6.5rem_2.75rem_1fr_auto] items-center gap-x-2 tabular-nums">
+            <span className="text-muted-foreground">{r.day}</span>
+            <span className="flex items-center gap-1">{r.rating !== null && <><StarIcon className="size-3 fill-warning stroke-warning" />{dec(r.rating)}</>}</span>
+            <span>{r.reviews !== null && plural(r.reviews, 'review')}</span>
+            {gained !== 0 && <span className="text-muted-foreground">{gained > 0 ? '+' : '−'}{num(Math.abs(gained))}</span>}
+            {STATUS[r.status] && <span className="col-start-2 col-end-5 text-destructive">{STATUS[r.status]}</span>}
+          </li>
+        )
+      }).reverse()}
+    </ul>
+  )
+}
 
 function Ratings({ counts }: { counts: number[] }) {
   const max = Math.max(1, ...counts)

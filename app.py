@@ -79,7 +79,7 @@ class Desktop:
 
         self.services = Services(demo_mode=DEMO)
         app = create_app(self.services)
-        app.state.desktop.update(quit=self.quit, save_dialog=self.save_dialog)
+        app.state.desktop.update(quit=self.quit, save_dialog=self.save_dialog, open_dialog=self.open_dialog)
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         self.server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, timeout_graceful_shutdown=1))
@@ -109,6 +109,10 @@ class Desktop:
     def save_dialog(self, name: str, file_type: str) -> str | None:
         picked = self.window.create_file_dialog(self.webview.FileDialog.SAVE, save_filename=name, file_types=(file_type,))
         return (picked if isinstance(picked, str) else picked[0]) if picked else None
+
+    def open_dialog(self, file_type: str) -> str | None:
+        picked = self.window.create_file_dialog(self.webview.FileDialog.OPEN, file_types=(file_type,))
+        return picked[0] if picked else None
 
     def shutdown(self) -> None:
         if self.server is not None and self.thread is not None:

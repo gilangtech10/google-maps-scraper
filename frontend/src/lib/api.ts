@@ -102,6 +102,8 @@ export const api = {
   deleteLead: (key: string) => call<void>('DELETE', `/leads/${encodeURIComponent(key)}`),
 
   export: (q: RowsRequest & { format: ExportFormat }) => call<{ id: number | null }>('POST', '/export', q),
+  backup: () => call<{ id: number | null }>('POST', '/backup'),
+  restore: () => call<{ id: number | null }>('POST', '/restore'),
   cancelExport: (id: ExportEvent['id']) => call('POST', `/export/${id}/cancel`),
   revealExport: (id: ExportEvent['id']) => call('POST', `/export/${id}/reveal`),
 }

@@ -130,6 +130,7 @@ export interface QueryEvent {
 
 export interface ExportEvent {
   id: number
+  kind: 'export' | 'backup' | 'restore'
   state: 'running' | 'done' | 'failed' | 'cancelled'
   done: number
   total: number
@@ -248,4 +249,5 @@ export interface PlaceDetail {
   lead_stage: LeadStage | null
   lead_follow_up: string | null
   lead_notes: string | null
+  history: { date: string; rating: number | null; reviews: number | null; status: PlaceDetail['status'] }[]
 }

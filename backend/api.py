@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import shapes
+from . import backup, shapes
 from .core import db, wilayah
 from .core.config import MAX_PAGES, SPEED_PROFILES
 from .core.engine import KETELITIAN
@@ -32,6 +32,13 @@ def ready(request: Request) -> Services:
     s = services(request)
     if s.phase != "ready":
         raise HTTPException(503, "The database is not connected yet.")
+    return s
+
+
+def ready_for_job(request: Request) -> Services:
+    s = ready(request)
+    if s.exporter.restoring:
+        raise HTTPException(409, "Wait until the backup has been restored.")
     return s
 
 
@@ -278,7 +285,7 @@ def clean_keywords(raw: list[str]) -> list[str]:
 
 @router.post("/jobs", status_code=201)
 def create_job(body: NewJob, request: Request):
-    s = ready(request)
+    s = ready_for_job(request)
     W = wilayah.get()
     codes = list(dict.fromkeys(body.villages))
     unknown = [c for c in codes if c not in W.by_kode or W.by_kode[c].level != 3]
@@ -329,7 +336,7 @@ def job_shapes(job_id: int, request: Request):
 
 @router.post("/jobs/{job_id}/resume")
 def resume_job(job_id: int, request: Request):
-    s = ready(request)
+    s = ready_for_job(request)
     with s.pool.connection() as conn:
         if _existing_job(conn, job_id)["status"] == "selesai":
             raise HTTPException(409, "This job is already completed.")
@@ -436,9 +443,12 @@ def place(key: str, request: Request):
         row = cur.fetchone()
         if row is None:
             raise HTTPException(404, "This place is no longer in the database.")
+        history = conn.execute("SELECT sampai, rating, jumlah_ulasan, status FROM place_history WHERE place_key = %s "
+                               "ORDER BY sampai", (key,)).fetchall()
     out = {DB_TO_KEY[c.db]: public_value(c.db, v) for c, v in zip(COLUMNS, row)}
     out["city"] = out["city"] and region_label(out["city"])
-    return {"key": key, **out}
+    return {"key": key, **out, "history": [{"date": d, "rating": public_value("rating", r), "reviews": n,
+                                            "status": public_value("status", st)} for d, r, n, st in history]}
 
 
 class EnrichRequest(BaseModel):
@@ -457,7 +467,7 @@ def enrich_count(body: EnrichRequest, request: Request):
 
 @router.post("/places/enrich", status_code=201)
 def enrich(body: EnrichRequest, request: Request):
-    s = ready(request)
+    s = ready_for_job(request)
     mode, label, count = ENRICH[body.mode]
     f = body.filter
     with s.pool.connection() as conn:
@@ -554,6 +564,47 @@ def export(body: ExportRequest, request: Request):
         path = path.with_name(f"{path.name}.{body.format}")
     return {"id": s.exporter.start(path, body.format, f, _column_keys(body.columns), _order(body.order), body.desc,
                                    total)}
+
+
+def _own_data(request: Request) -> Services:
+    s = ready(request)
+    if s.demo:
+        raise HTTPException(409, "Switch off demo mode first.")
+    return s
+
+
+@router.post("/backup")
+def make_backup(request: Request):
+    s = _own_data(request)
+    path = request.app.state.desktop["save_dialog"](f"maps_backup_{datetime.now():%Y%m%d_%H%M}.zip", backup.FILE_TYPE)
+    if path is None:
+        return {"id": None}
+    path = Path(path)
+    if path.suffix.lower() != ".zip":
+        path = path.with_name(f"{path.name}.zip")
+    with s.pool.connection() as conn:
+        total = backup.total_rows(conn)
+    return {"id": s.exporter.backup(path, total)}
+
+
+def _nothing_running(s: Services) -> None:
+    if s.runner.busy or s.exporter.busy:
+        raise HTTPException(409, "Stop the running job or export first.")
+
+
+@router.post("/restore")
+def restore_backup(request: Request):
+    s = _own_data(request)
+    _nothing_running(s)
+    path = request.app.state.desktop["open_dialog"](backup.FILE_TYPE)
+    if path is None:
+        return {"id": None}
+    _nothing_running(s)     # the dialog may have been open for a while
+    try:
+        manifest = backup.read_manifest(Path(path))
+    except backup.NotABackup as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {"id": s.exporter.restore(Path(path), manifest["rows"], s.cache.clear)}
 
 
 @router.post("/export/{export_id}/cancel")

@@ -26,7 +26,10 @@ export function useEvents() {
     }
 
     const handle = (e: LiveEvent) => {
-      if (e.type === 'export') return onExport(e.data)
+      if (e.type === 'export') {
+        if (e.data.kind === 'restore' && e.data.state === 'done') void client.invalidateQueries()
+        return onExport(e.data)
+      }
       if (e.type === 'area') {
         const { job_id, ...area } = e.data
         client.setQueryData<JobArea[]>(['job-areas', job_id], (old) =>
