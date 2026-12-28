@@ -7,7 +7,7 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
-from . import demo
+from . import demo, market
 from .core import db, wilayah
 from .core.config import ENV_FILE, db_params, use_demo
 from .exporter import Exporter
@@ -139,6 +139,10 @@ class Services:
             self.area_groups(None, True)
             self.category_counts({"sembunyikan_tutup": True})
             self.overview()
+            top = self.category_counts({"sembunyikan_tutup": True})[:1]
+            if top:
+                self.market_areas(top[0][0], "")
+                self.market_categories("")
         except Exception:  # noqa: BLE001 - only a head start; the real request reports its own errors
             pass
 
@@ -212,6 +216,22 @@ class Services:
             with self.pool.connection() as conn:
                 return db.overview(conn)
         return self.cache.get("overview", build)
+
+    def market_areas(self, category: str, parent: str) -> list[dict]:
+        def build():
+            with self.pool.connection() as conn:
+                return market.by_area(conn, category, parent, self.region_rollup())
+        return self.cache.get(("market", category, parent), build)
+
+    def market_categories(self, parent: str) -> list[dict]:
+        def country():
+            with self.pool.connection() as conn:
+                return market.categories(conn, "")
+
+        def build():
+            with self.pool.connection() as conn:
+                return market.by_category(conn, parent, self.region_rollup(), self.cache.get("market-country", country))
+        return self.cache.get(("market", None, parent), build)
 
     def area_groups(self, job_id: int | None, hide_closed: bool) -> list[tuple]:
         def build():

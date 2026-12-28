@@ -21,7 +21,9 @@ A Windows desktop app that collects business data from Google Maps village by vi
 - **Live**: watch places drop onto the map as they are found, with the yield of every query and a full log.
 - **Places**: filter a million places as a table or on the map, then export to Excel, CSV or GeoJSON.
 - **Leads**: ranks reachable businesses by how much they are missing and how popular they are, then tracks the ones
-  you pick from first contact to won or lost, with notes and follow-up days.
+  you pick from first contact to won or lost, with notes, follow-up days and a ready-made WhatsApp message.
+- **Market**: compares areas for a category, or categories for an area, and points out where there are fewer places than
+  usual while the ones there are popular.
 - **Enrich**: find emails and social accounts on each website, or fetch opening hours, prices and ratings.
 - **Changes over time**: scanning again keeps the earlier rating, review count and status of every place.
 - **Backup**: everything in one file. Restoring merges it into your data and never deletes anything.
@@ -103,7 +105,8 @@ Only the rows on screen exist in the page, so scrolling stays smooth at any size
 - [x] Lead finder and a small CRM
 - [x] Change history and backups
 - [x] Scheduled scans
-- [ ] Market analysis and optional AI search
+- [x] Market analysis
+- [ ] Optional AI search
 - [ ] One-click installer
 
 ## Develop

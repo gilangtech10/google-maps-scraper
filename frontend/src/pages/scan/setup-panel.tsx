@@ -38,6 +38,7 @@ export function SetupPanel() {
   const [confirming, setConfirming] = useState(false)
   const [repeat, setRepeat] = useState<keyof typeof REPEAT>('once')
   const [time, setTime] = useState('22:00')
+  const [refresh, setRefresh] = useState(false)
   const client = useQueryClient()
 
   const keywords = mode === 'keyword' ? parseKeywords(text) : []
@@ -63,7 +64,7 @@ export function SetupPanel() {
     onError: showError('The scan could not be scheduled'),
   })
   const start = useMutation({
-    mutationFn: () => api.createJob(scan()),
+    mutationFn: () => api.createJob({ ...scan(), refresh: refresh && mode === 'full_scan' }),
     onSuccess: (r) => {
       if (r.outcome === 'queued') toast.success('Added to the queue', { description: 'It starts when the current job is done.' })
       else void navigate('/live')
@@ -147,6 +148,16 @@ export function SetupPanel() {
               </>
             )}
           </Field>
+
+          {mode === 'full_scan' && repeat === 'once' && (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="refresh">Update known places too</FieldLabel>
+                <FieldDescription>Off: a village you already have only gets a quick check for new places.</FieldDescription>
+              </FieldContent>
+              <Switch id="refresh" checked={refresh} onCheckedChange={setRefresh} />
+            </Field>
+          )}
 
           <FieldSet>
             <FieldLegend variant="label">When the scan is done</FieldLegend>

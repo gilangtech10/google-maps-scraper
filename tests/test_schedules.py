@@ -104,6 +104,9 @@ def test_refresh_does_not_stop_at_places_already_known(client, services, google)
     client.post(f"/api/schedules/{sid}/run")
     assert services.runner.wait_idle(60)
     assert top_up < 50 < first and queries() > 0.9 * first
+    client.post("/api/jobs", json={**full, "refresh": True})
+    assert services.runner.wait_idle(60)
+    assert queries() > 0.9 * first
     assert client.get("/api/jobs").json()[0]["new"] == 0
 
 

@@ -2,16 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import { CopyIcon, ExternalLinkIcon, GlobeIcon, MailIcon, MapPinIcon, PhoneIcon, StarIcon, UserIcon, WalletIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
+import { ChatButton } from '@/components/chat-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useStatus } from '@/hooks/queries'
 import { api } from '@/lib/api'
-import { dateTime, dayOnly, dec, num, plural, prettyUrl, relative, safeUrl, whatsappUrl } from '@/lib/format'
+import { dateTime, dayOnly, dec, num, plural, prettyUrl, relative, safeUrl } from '@/lib/format'
+import { STAGES } from '@/lib/leads'
 import type { PlaceDetail } from '@/lib/types'
 import { LeadEditor } from './lead-editor'
 
-export function DetailPanel({ placeKey, onClose }: { placeKey: string; onClose: () => void }) {
+export function DetailPanel({ placeKey, onClose, onOpen }: { placeKey: string; onClose: () => void; onOpen: (key: string) => void }) {
   const place = useQuery({ queryKey: ['places', 'detail', placeKey], queryFn: () => api.place(placeKey) })
   return (
     <aside aria-label="Place details" className="flex w-[22rem] shrink-0 flex-col border-l bg-card">
@@ -20,16 +22,16 @@ export function DetailPanel({ placeKey, onClose }: { placeKey: string; onClose: 
       </div>
       <div className="selectable min-h-0 flex-1 overflow-y-auto p-5">
         {place.isError ? <p className="text-sm text-destructive">{place.error.message}</p>
-          : place.data ? <Details p={place.data} />
+          : place.data ? <Details p={place.data} onOpen={onOpen} />
           : <div className="flex flex-col gap-3"><Skeleton className="h-6 w-3/4" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-24" /></div>}
       </div>
     </aside>
   )
 }
 
-function Details({ p }: { p: PlaceDetail }) {
+function Details({ p, onOpen }: { p: PlaceDetail; onOpen: (key: string) => void }) {
   const demo = useStatus().data?.demo
-  const socials = ([['Instagram', p.instagram], ['Facebook', p.facebook], ['TikTok', p.tiktok], ['WhatsApp', p.whatsapp ?? whatsappUrl(p.phone)],
+  const socials = ([['Instagram', p.instagram], ['Facebook', p.facebook], ['TikTok', p.tiktok],
     ['Reservations', p.reservation_link], ['Order online', p.order_link]] as const).filter(([, url]) => safeUrl(url))
   return (
     <div className="flex flex-col gap-5">
@@ -70,8 +72,21 @@ function Details({ p }: { p: PlaceDetail }) {
         {p.owner && <Line icon={<UserIcon />}>{p.owner}</Line>}
       </ul>
 
-      {socials.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+      {p.same_phone.length > 0 && (
+        <div className="flex flex-col items-start gap-1 rounded-md bg-muted p-3 text-sm">
+          <span className="text-muted-foreground">Same phone number as</span>
+          {p.same_phone.map((o) => (
+            <button key={o.key} type="button" onClick={() => onOpen(o.key)}
+              className="rounded-sm text-left underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+              {o.name}{o.lead_stage && <span className="text-muted-foreground"> ({STAGES[o.lead_stage]} lead)</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(socials.length > 0 || p.phone || p.whatsapp) && (
+        <div className="flex flex-wrap gap-1.5 empty:hidden">
+          <ChatButton place={p} />
           {socials.map(([label, url]) => (
             <Button key={label} asChild size="xs" variant="secondary"><a href={url!} target="_blank" rel="noreferrer">{label}</a></Button>
           ))}

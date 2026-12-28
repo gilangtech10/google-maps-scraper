@@ -32,14 +32,15 @@ def scan_name(scan: dict) -> str:
     return f"{', '.join(scan['keywords']) or 'Full Scan'} @ {describe_location(scan['villages'])}"
 
 
-def create_scan(conn, scan: dict, schedule: int | None = None) -> int:
+def create_scan(conn, scan: dict, schedule: int | None = None, refresh: bool = False) -> int:
     """`scan` has villages, keywords, depth, find_emails and fetch_details, already checked."""
     codes, keywords = scan["villages"], scan["keywords"]
     params = {"lokasi": describe_location(codes),
               "lanjutan": ["email"] * scan["find_emails"] + ["detail"] * scan["fetch_details"]}
     if schedule is not None:
-        # look at every place again instead of stopping as soon as nothing is new
-        params |= {"jadwal": schedule, "segarkan": True}
+        params["jadwal"] = schedule
+    if schedule is not None or refresh:
+        params["segarkan"] = True       # look at every place again instead of stopping as soon as nothing is new
     if not keywords:
         return db.create_job(conn, scan_name(scan), "sapu", {**params, "ketelitian": scan["depth"]}, codes)
     job = db.create_job(conn, scan_name(scan), "keyword", {**params, "keywords": keywords, "max_pages": MAX_PAGES}, codes)

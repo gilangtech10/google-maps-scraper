@@ -27,6 +27,7 @@ export interface AppSettings {
   fetch_details: boolean
   street_map: boolean
   table: TableLayout | null
+  message: string // WhatsApp text, with {name}, {category} and {city}
 }
 
 export interface Status {
@@ -197,6 +198,25 @@ export interface Overview {
   cities: { province: string; city: string; label: string; count: number }[]
 }
 
+export interface MarketRow {
+  key: string // region code or category
+  name: string
+  places: number
+  usual: number | null
+  rating: number | null
+  reviews_each: number | null
+  weak: number | null
+  no_website: number | null
+  opening: boolean
+  scanned?: number
+  filter?: Partial<PlaceFilter>
+}
+
+export interface Market {
+  scope: { code: string; path: { code: string; name: string }[]; scanned: number | null; filter: Partial<PlaceFilter> }
+  rows: MarketRow[]
+}
+
 export type FacetLevel = 'province' | 'city' | 'district' | 'village' | 'category'
 
 export interface Facet {
@@ -262,11 +282,13 @@ export interface PlaceDetail {
   maps_link: string
   lat: number | null
   lng: number | null
+  city: string | null
   details_at: string | null
   last_seen: string
   lead_score: number
   lead_stage: LeadStage | null
   lead_follow_up: string | null
   lead_notes: string | null
+  same_phone: { key: string; name: string; lead_stage: LeadStage | null }[]
   history: { date: string; rating: number | null; reviews: number | null; status: PlaceDetail['status'] }[]
 }

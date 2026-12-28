@@ -39,6 +39,24 @@ def test_pipeline(client, places):
     assert [x["key"] for x in client.get("/api/leads").json()] == ["0x2:0x2"]
 
 
+def test_same_phone_number_is_pointed_out(client, places):
+    places([*(make_place(i, telepon="021") for i in (1, 2, 3)), make_place(4, telepon="022"), make_place(5)])
+    client.post("/api/leads", json={"keys": ["0x3:0x3"]})
+    twins = client.get("/api/places/0x1:0x1").json()["same_phone"]
+    assert [(t["name"], t["lead_stage"]) for t in twins] == [("Place 3", "new"), ("Place 2", None)]
+    assert client.get("/api/places/0x4:0x4").json()["same_phone"] == client.get("/api/places/0x5:0x5").json()["same_phone"] == []
+
+
+def test_ranking_uses_the_score_index(client, services, places):
+    places([make_place(1)])
+    from backend.core import db
+    with services.pool.connection() as conn, conn.transaction():
+        conn.execute("SET LOCAL enable_sort = off")
+        plan = conn.execute("EXPLAIN SELECT place_key FROM places WHERE status = 'aktif' "
+                            f"ORDER BY {db.order_sql('skor')} DESC NULLS LAST, place_key LIMIT 5").fetchall()
+    assert "places_skor1_idx" in str(plan)
+
+
 def test_scanning_again_keeps_the_lead(client, places):
     places([make_place(1)])
     client.post("/api/leads", json={"keys": ["0x1:0x1"]})

@@ -1,6 +1,6 @@
 import { type Bounds, decodePoints, type Shape } from './geo'
 import type {
-  AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
+  AppSettings, Every, ExportEvent, Facet, FacetLevel, Job, JobArea, Lead, LeadPatch, Market, Options, Overview, PlaceDetail, PlaceFilter, PlaceRow, Region,
   RegionHit, RunnerState, Schedule, Status,
 } from './types'
 
@@ -67,6 +67,10 @@ export const api = {
   settings: (patch: Partial<AppSettings>) => call<AppSettings>('PATCH', '/settings', patch),
   quit: () => call('POST', '/quit'),
 
+  marketAreas: (category: string, parent: string, signal?: AbortSignal) =>
+    call<Market>('GET', `/market/areas?${new URLSearchParams({ category, parent })}`, undefined, signal),
+  marketCategories: (parent: string, signal?: AbortSignal) => call<Market>('GET', `/market/categories?parent=${parent}`, undefined, signal),
+
   regions: (parent: string) => call<Region[]>('GET', `/regions?parent=${encodeURIComponent(parent)}`),
   searchRegions: (q: string, signal?: AbortSignal) =>
     call<RegionHit[]>('GET', `/regions/search?q=${encodeURIComponent(q)}`, undefined, signal),
@@ -78,7 +82,7 @@ export const api = {
   jobs: () => call<Job[]>('GET', '/jobs'),
   jobAreas: (id: number) => call<JobArea[]>('GET', `/jobs/${id}/areas`),
   jobShapes: (id: number) => call<Shape[]>('GET', `/jobs/${id}/shapes`),
-  createJob: (job: NewJob) => call<Started>('POST', '/jobs', job),
+  createJob: (job: NewJob & { refresh: boolean }) => call<Started>('POST', '/jobs', job),
   resumeJob: (id: number) => call<{ outcome: Started['outcome'] }>('POST', `/jobs/${id}/resume`),
   stopJob: () => call<RunnerState>('POST', '/jobs/stop'),
   unqueueJob: (id: number) => call<RunnerState>('POST', `/jobs/${id}/unqueue`),

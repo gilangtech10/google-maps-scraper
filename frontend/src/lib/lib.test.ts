@@ -5,9 +5,10 @@ import { tally, tickOf } from '@/store/selection'
 import { contourPaths } from './contours'
 import { estimate, parseKeywords } from './estimate'
 import { compact, duration, minutesRange, num, prettyUrl, relative, safeUrl, today, upcoming, whatsappUrl } from './format'
-import { byStage, isDue } from './leads'
+import { byStage, chatUrl, isDue } from './leads'
+import { sortRows } from './market'
 import { PALETTES, retint } from './palette'
-import type { Lead } from './types'
+import type { Lead, MarketRow } from './types'
 
 describe('formatting', () => {
   it('uses Indonesian separators', () => {
@@ -31,6 +32,15 @@ describe('formatting', () => {
     expect(safeUrl('javascript:alert(1)')).toBeUndefined()
     expect(safeUrl('https://a.id')).toBe('https://a.id')
     expect(prettyUrl('https://www.a.id/x/')).toBe('a.id/x')
+  })
+})
+
+describe('market', () => {
+  it('sorts with empty values last and can show openings only', () => {
+    const rows = [['b', null], ['a', 3], ['c', 9]].map(([name, rating]) => ({ name, rating, opening: name !== 'c' })) as MarketRow[]
+    const names = (...a: [keyof MarketRow & ('name' | 'rating'), boolean, boolean]) => sortRows(rows, ...a).map((r) => r.name).join('')
+    expect([names('rating', true, false), names('rating', false, false), names('name', false, false)]).toEqual(['cab', 'acb', 'abc'])
+    expect(names('rating', true, true)).toBe('ab')
   })
 })
 
@@ -64,6 +74,16 @@ describe('leads', () => {
     expect(whatsappUrl('0812-3456-7890')).toBe('https://wa.me/6281234567890')
     expect(whatsappUrl('+62 812-3456-7890')).toBe('https://wa.me/6281234567890')
     expect([whatsappUrl('(021) 3456789'), whatsappUrl('0800-0000-1234'), whatsappUrl(null)]).toEqual([undefined, undefined, undefined])
+  })
+  it('fills in the message', () => {
+    const p = { name: 'Kopi & Co', category: null, city: 'Kota Administrasi Jakarta Pusat', phone: '0812-3456-7890', whatsapp: null }
+    const url = chatUrl(p, 'Halo {name} {category} di {city}?')!
+    expect(url.startsWith('https://wa.me/6281234567890?text=')).toBe(true)
+    expect(decodeURIComponent(url.split('text=')[1])).toBe('Halo Kopi & Co di Jakarta Pusat?')
+    expect(chatUrl(p, ' ')).toBe('https://wa.me/6281234567890')
+    expect(chatUrl({ ...p, whatsapp: 'https://api.whatsapp.com/send?phone=6281111111111' }, 'Hai')).toBe('https://wa.me/6281111111111?text=Hai')
+    expect(chatUrl({ ...p, whatsapp: 'https://wa.me/message/ABC123' }, 'Hai')).toBe('https://wa.me/message/ABC123')
+    expect(chatUrl({ ...p, phone: '(021) 555' }, 'Hai')).toBeUndefined()
   })
   it('knows when a follow-up is due', () => {
     expect(today(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')

@@ -4,6 +4,7 @@ import { Confirm } from '@/components/confirm'
 import { PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { showError, useOptions, useSaveSettings, useStats, useStatus } from '@/hooks/queries'
@@ -20,6 +21,19 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
     <div className="flex items-center justify-between gap-8 py-4">
       <div><div className="text-sm font-medium">{title}</div>{hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}</div>
       <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
+function Message({ saved, onSave }: { saved: string; onSave: (text: string) => void }) {
+  const [text, setText] = useState(saved)
+  return (
+    <div className="flex flex-col gap-2 py-4">
+      <label htmlFor="message" className="text-sm font-medium">WhatsApp message</label>
+      <Textarea id="message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== saved && onSave(text)} />
+      <p className="text-sm text-muted-foreground">
+        Filled in when you open a chat; nothing is sent until you press send. {'{name}'}, {'{category}'} and {'{city}'} are replaced for each place.
+      </p>
     </div>
   )
 }
@@ -82,6 +96,8 @@ export function SettingsPage() {
               {options.data?.speeds.map((s) => <ToggleGroupItem key={s.name} value={s.name}>{s.name} ({num(s.rate)}/s)</ToggleGroupItem>)}
             </ToggleGroup>
           </Row>
+          <Separator />
+          <Message saved={settings.message} onSave={(message) => save({ message })} />
           <Separator />
           <Row title="Street map" hint="Draws streets and names from OpenFreeMap, which sees which area you look at. Without it, maps show region outlines only.">
             <Switch aria-label="Street map" checked={settings.street_map} onCheckedChange={(on) => save({ street_map: on })} />

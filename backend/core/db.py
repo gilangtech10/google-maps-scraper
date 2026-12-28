@@ -61,6 +61,7 @@ CREATE INDEX IF NOT EXISTS places_rating_idx   ON places (rating DESC NULLS LAST
 -- index-only: 1,16 juta baris 81 ms vs 540 ms lewat places_wil_idx
 CREATE INDEX IF NOT EXISTS places_status_idx   ON places (status);
 CREATE INDEX IF NOT EXISTS places_nama_sort_idx ON places (nama);
+CREATE INDEX IF NOT EXISTS places_telepon_idx ON places (telepon) WHERE telepon IS NOT NULL;
 -- Satu indeks untuk semua filter wilayah (PG18 skip scan: "kota = X" saja pun
 -- memakainya) sekaligus sumber dropdown tab Data tanpa membaca tabel (index-only).
 -- Terukur di 1,16 juta baris: dropdown 4x650 ms -> 1x490 ms, hitung per kota 11 ms.
@@ -233,6 +234,13 @@ LEAD_SCORE = """(CASE WHEN status <> 'aktif' THEN 0 ELSE
     + least(15, floor(2 * ln(1 + coalesce(jumlah_ulasan, 0))))::int END)"""
 
 
+# Halaman Leads mengurutkan menurut skor: tanpa indeks ini seluruh tabel dibaca & diurutkan tiap kali.
+# Bila rumus skor berubah, ganti juga nama indeksnya.
+LEAD_INDEX = f"""
+CREATE INDEX IF NOT EXISTS places_skor1_idx ON places (({LEAD_SCORE}) DESC NULLS LAST, place_key) WHERE status = 'aktif';
+"""
+
+
 def _lead_col(col: str) -> str:
     return f"(SELECT l.{col} FROM leads l WHERE l.place_key = places.place_key)"
 
@@ -300,6 +308,7 @@ CREATE INDEX IF NOT EXISTS places_cari_trgm_idx ON places USING gin ({SEARCH_EXP
 def ensure_schema(conn: psycopg.Connection) -> None:
     conn.execute(SCHEMA)
     migrate(conn)
+    conn.execute(LEAD_INDEX)
     try:
         conn.execute(TRGM)
     except psycopg.Error:
@@ -617,6 +626,13 @@ def places_for_email(conn, f: dict, limit: int = 100000) -> list[tuple[str, str]
     w, p = build_filter(f)
     extra = f"{' AND' if w else ' WHERE'} website IS NOT NULL AND email_dicek_at IS NULL"
     return conn.execute(f"SELECT place_key, website FROM places{w}{extra} LIMIT %s", p + [limit]).fetchall()
+
+
+def same_phone(conn, key: str, limit: int = 5) -> list[tuple]:
+    """Tempat lain dengan nomor telepon yang sama: cabang, atau usaha yang terdaftar dua kali."""
+    return conn.execute("SELECT o.place_key, o.nama, l.tahap FROM places p JOIN places o ON o.telepon = p.telepon "
+                        "AND o.place_key <> p.place_key LEFT JOIN leads l ON l.place_key = o.place_key "
+                        "WHERE p.place_key = %s ORDER BY l.tahap IS NULL, o.nama, o.place_key LIMIT %s", (key, limit)).fetchall()
 
 
 # ---- leads ----------------------------------------------------------------------

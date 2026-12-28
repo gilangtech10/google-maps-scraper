@@ -1,11 +1,12 @@
 import { CalendarIcon, StickyNoteIcon, TargetIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { ChatButton } from '@/components/chat-button'
 import { StageMenu } from '@/components/stage-menu'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useChangeLeads, useLeads } from '@/hooks/queries'
-import { dayOnly, num, regionLabel, safeUrl, today, whatsappUrl } from '@/lib/format'
+import { dayOnly, num, regionLabel, today } from '@/lib/format'
 import { byStage, isClosed, isDue, STAGE_KEYS, STAGES } from '@/lib/leads'
 import type { Lead, LeadStage } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -80,7 +81,6 @@ function Column({ stage, leads, over, onOver, onDrop, onDrag, onMove }: {
 function Card({ lead: l, onDrag, onMove }: { lead: Lead; onDrag: (lead: Lead | null) => void; onMove: (lead: Lead, stage: LeadStage) => void }) {
   const selected = useFinder((s) => s.selected === l.key)
   const select = useFinder((s) => s.select)
-  const chat = safeUrl(l.whatsapp) ?? whatsappUrl(l.phone)
   const due = isDue(l)
   return (
     <li draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.name); onDrag(l) }}
@@ -105,7 +105,7 @@ function Card({ lead: l, onDrag, onMove }: { lead: Lead; onDrag: (lead: Lead | n
       </button>
       <div className="flex flex-wrap items-center gap-1.5">
         <StageMenu size="xs" stage={l.lead_stage} name={l.name} onPick={(s) => onMove(l, s)} />
-        {chat && <Button asChild size="xs" variant="ghost"><a href={chat} target="_blank" rel="noreferrer">WhatsApp</a></Button>}
+        <ChatButton place={l} variant="ghost" />
       </div>
     </li>
   )

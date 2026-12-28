@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import backup, shapes
+from . import backup, market, shapes
 from .core import db, wilayah
 from .core.config import SPEED_PROFILES
 from .core.engine import KETELITIAN
@@ -128,6 +128,7 @@ class SettingsPatch(BaseModel):
     fetch_details: bool | None = None
     street_map: bool | None = None
     table: dict | None = None
+    message: str | None = Field(None, max_length=1000)
 
 
 @router.patch("/settings")
@@ -240,6 +241,24 @@ def overview(request: Request):
             "cities": [{"province": p, "city": c, "label": region_label(c), "count": n} for (p, c), n in best]}
 
 
+# ---- market -------------------------------------------------------------------
+def _market(request: Request, parent: str, rows) -> dict:
+    s = ready(request)
+    if parent and parent not in wilayah.get().by_kode:
+        raise HTTPException(404, "There is no region with this code.")
+    return {"scope": market.scope(parent, s.region_rollup()), "rows": rows(s)}
+
+
+@router.get("/market/areas")
+def market_areas(request: Request, category: str, parent: str = ""):
+    return _market(request, parent, lambda s: s.market_areas(category, parent))
+
+
+@router.get("/market/categories")
+def market_categories(request: Request, parent: str = ""):
+    return _market(request, parent, lambda s: s.market_categories(parent))
+
+
 # ---- jobs ---------------------------------------------------------------------
 def _job(j: dict) -> dict:
     p = j["params"] or {}
@@ -276,12 +295,16 @@ def _checked(body: NewJob) -> dict:
             "fetch_details": body.fetch_details}
 
 
+class StartJob(NewJob):
+    refresh: bool = False       # also update the places that are already known
+
+
 @router.post("/jobs", status_code=201)
-def create_job(body: NewJob, request: Request):
+def create_job(body: StartJob, request: Request):
     s = ready_for_job(request)
     scan = _checked(body)
     with s.pool.connection() as conn:
-        jid = create_scan(conn, scan)
+        jid = create_scan(conn, scan, refresh=body.refresh)
     return {"id": jid, "outcome": s.runner.run(jid)}
 
 
@@ -496,10 +519,12 @@ def place(key: str, request: Request):
             raise HTTPException(404, "This place is no longer in the database.")
         history = conn.execute("SELECT sampai, rating, jumlah_ulasan, status FROM place_history WHERE place_key = %s "
                                "ORDER BY sampai", (key,)).fetchall()
+        twins = db.same_phone(conn, key)
     out = {DB_TO_KEY[c.db]: public_value(c.db, v) for c, v in zip(COLUMNS, row)}
     out["city"] = out["city"] and region_label(out["city"])
     return {"key": key, **out, "history": [{"date": d, "rating": public_value("rating", r), "reviews": n,
-                                            "status": public_value("status", st)} for d, r, n, st in history]}
+                                            "status": public_value("status", st)} for d, r, n, st in history],
+            "same_phone": [{"key": k, "name": n, "lead_stage": public_value("tahap", t)} for k, n, t in twins]}
 
 
 class EnrichRequest(BaseModel):

@@ -1,4 +1,4 @@
-import { ActivityIcon, CalendarClockIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, TableIcon, TargetIcon } from 'lucide-react'
+import { ActivityIcon, CalendarClockIcon, HistoryIcon, LayoutDashboardIcon, MapPinnedIcon, SearchIcon, Settings2Icon, StoreIcon, TableIcon, TargetIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ export const NAV = [
   { to: '/live', label: 'Live', Icon: ActivityIcon },
   { to: '/places', label: 'Places', Icon: TableIcon },
   { to: '/leads', label: 'Leads', Icon: TargetIcon },
+  { to: '/market', label: 'Market', Icon: StoreIcon },
   { to: '/jobs', label: 'Jobs', Icon: HistoryIcon },
   { to: '/schedules', label: 'Schedules', Icon: CalendarClockIcon },
   { to: '/settings', label: 'Settings', Icon: Settings2Icon },

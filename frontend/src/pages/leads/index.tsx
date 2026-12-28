@@ -28,7 +28,7 @@ export function LeadsPage() {
       </PageHeader>
       <div className="flex min-h-0 flex-1">
         {view === 'find' ? <Finder /> : <Pipeline />}
-        {selected && <DetailPanel key={selected} placeKey={selected} onClose={() => select(null)} />}
+        {selected && <DetailPanel key={selected} placeKey={selected} onClose={() => select(null)} onOpen={select} />}
       </div>
     </>
   )

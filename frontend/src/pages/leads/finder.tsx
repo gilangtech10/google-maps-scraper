@@ -16,6 +16,7 @@ import { CategoryFilter, RegionFilter } from '@/pages/places/filter-bar'
 import { useFinder } from '@/store/leads'
 
 const PAGE = 50
+const MOST = 500 // the server takes this many at once
 const COLUMNS = ['name', 'category', 'district', 'city', 'phone', 'whatsapp', 'email', 'website', 'instagram', 'facebook', 'tiktok',
   'unclaimed', 'rating', 'reviews', 'lead_score']
 type Row = Pick<PlaceDetail, 'key' | 'name' | 'category' | 'phone' | 'whatsapp' | 'email' | 'website' | 'instagram' | 'facebook'
@@ -65,6 +66,10 @@ export function Finder() {
         <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
           {count.data && plural(count.data.count, 'reachable place')}
         </span>
+        <Button size="sm" variant="outline" disabled={!rows.length || change.isPending || query.isPlaceholderData}
+          onClick={() => change.mutate({ add: rows.slice(0, MOST).map((r) => r.key) })}>
+          <PlusIcon data-icon="inline-start" />Add these {num(Math.min(rows.length, MOST))}
+        </Button>
       </div>
       {query.isError ? <p className="p-5 text-sm text-destructive">{query.error.message}</p>
         : query.isPending ? <div className="flex flex-col gap-3 p-5">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>

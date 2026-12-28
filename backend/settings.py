@@ -9,7 +9,8 @@ from pathlib import Path
 from .core.config import DEFAULT_SPEED
 
 DEFAULTS = {"theme": "system", "palette": "survey", "speed": DEFAULT_SPEED, "depth": "Normal", "find_emails": True,
-            "fetch_details": False, "street_map": True, "table": None}
+            "fetch_details": False, "street_map": True, "table": None,
+            "message": "Halo {name}, saya menemukan usaha Anda di Google Maps. Boleh saya bertanya sebentar?"}
 
 
 def default_path() -> Path:
