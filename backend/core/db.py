@@ -532,6 +532,10 @@ def build_filter(f: dict) -> tuple[str, list]:
     if f.get("ulasan_min"):
         where.append("jumlah_ulasan >= %s")
         params.append(f["ulasan_min"])
+    if f.get("kotak"):
+        west, south, east, north = f["kotak"]
+        where.append("longitude BETWEEN %s AND %s AND latitude BETWEEN %s AND %s")
+        params += [west, east, south, north]
     if f.get("skor_min"):
         where.append(f"{LEAD_SCORE} >= %s")
         params.append(f["skor_min"])

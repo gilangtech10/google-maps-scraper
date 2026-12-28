@@ -67,6 +67,7 @@ class PlaceFilter(BaseModel):
     reachable: bool = False
     lead: Literal["yes", "no"] | None = None
     hide_closed: bool = True
+    box: tuple[float, float, float, float] | None = None     # west, south, east, north
     hide_kinds: list[Annotated[int, Field(ge=0, le=7)]] = Field([], max_length=8)     # see core/kinds.py
 
     def to_db(self) -> dict:
@@ -76,7 +77,7 @@ class PlaceFilter(BaseModel):
              "ada_telepon": self.has_phone, "ada_email": self.has_email, "ada_website": self.website == "yes",
              "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed,
              "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead],
-             "sembunyikan_jenis": self.hide_kinds}
+             "sembunyikan_jenis": self.hide_kinds, "kotak": self.box}
         return {**{k: v for k, v in f.items() if v}, "sembunyikan_tutup": self.hide_closed}
 
 

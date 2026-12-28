@@ -46,7 +46,7 @@ export function PlacesPage() {
       </PageHeader>
       <FilterBar />
       <div className="flex min-h-0 flex-1">
-        {view === 'map' ? <Suspense fallback={<div className="flex-1" />}><PlacesMap filter={filter} /></Suspense>
+        {view === 'map' ? <Suspense fallback={<div className="flex-1" />}><PlacesMap filter={filter} count={count.isPlaceholderData ? undefined : count.data?.count} columns={layout.visible.map((c) => c.key)} /></Suspense>
           : <PlacesTable filter={filter} layout={layout} />}
         {selected && <DetailPanel key={selected} placeKey={selected} onClose={() => useFilters.getState().select(null)} onOpen={useFilters.getState().select} />}
       </div>

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { XIcon } from 'lucide-react'
+import { SquareDashedMousePointerIcon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
 import { DotLegend } from '@/components/map/dot-legend'
@@ -14,20 +14,29 @@ import { pointBounds } from '@/lib/geo'
 import { num } from '@/lib/format'
 import type { PlaceFilter } from '@/lib/types'
 import { useFilters } from '@/store/filters'
+import { AreaBar, useArea } from './area'
 
 const NONE: number[] = []
 
 /** Every place that matches the filters, on the map. Shares its filters and detail panel with the table. */
-export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
+export default function PlacesMap({ filter: all, count, columns }: { filter: PlaceFilter; count: number | undefined; columns: string[] }) {
   const [view, setView] = useState<(MapView & { dots: PlaceDots }) | null>(null)
-  // what the legend hides is hidden right here, without loading the places again
+  // what the legend hides is hidden right here, and an area is only outlined, without loading the places again
   const hide = useFilters((s) => s.filter.hide_kinds) ?? NONE
   const min = useFilters((s) => s.filter.min_score) ?? 0
   const by = useFilters((s) => s.colour)
   const style = useMemo(() => ({ by, hide, min }), [by, hide, min])
-  const filter = useMemo(() => ({ ...all, hide_kinds: undefined, min_score: undefined }), [all])
+  const filter = useMemo(() => ({ ...all, hide_kinds: undefined, min_score: undefined, box: undefined }), [all])
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
+  const box = useFilters((s) => s.filter.box)
+  const [drawing, setDrawing] = useState(false)
+  const isDrawing = useRef(drawing)
+  useEffect(() => { isDrawing.current = drawing }, [drawing])
+  useArea(view, box, drawing, useCallback((b) => {
+    setDrawing(false)
+    if (b) useFilters.getState().patch({ box: b })
+  }, []))
   const points = useQuery({
     queryKey: ['place-points', filter],
     queryFn: ({ signal }) => api.points(filter, signal),
@@ -39,6 +48,7 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
   const onReady = useCallback(({ map, ink }: MapView) => {
     const dots = new PlaceDots(map, ink, 0)
     map.on('click', (e) => {
+      if (isDrawing.current) return
       const keys = dots.at(e)
       setStack(keys.length > 1 ? keys : [])
       useFilters.getState().select(keys.length === 1 ? keys[0] : null)
@@ -73,12 +83,18 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
 
   return (
     <MapCanvas label="Map of places" onReady={onReady}>
+      <div className="absolute top-3 left-3 flex gap-2">
+        <Button variant="outline" className="bg-card dark:bg-card aria-pressed:border-primary" aria-pressed={drawing} onClick={() => setDrawing(!drawing)}>
+          <SquareDashedMousePointerIcon data-icon="inline-start" />{drawing ? 'Drag over the map' : 'Select area'}
+        </Button>
+      </div>
+      {view && box && !drawing && <AreaBar dots={view.dots} filter={all} box={box} count={count} columns={columns} onClear={() => useFilters.getState().patch({ box: undefined })} />}
       {points.isFetching && (
-        <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-sm"><Spinner />Loading places…</div>
+        <div className="absolute top-14 left-3 flex items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 text-sm"><Spinner />Loading places…</div>
       )}
-      {points.isError && <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm text-destructive">{points.error.message}</div>}
+      {points.isError && <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm text-destructive">{points.error.message}</div>}
       {points.data?.count === 0 && !points.isFetching && (
-        <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
+        <div className="absolute top-14 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
       )}
       <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2">
         <DotLegend scores style={style} onChange={(s) => {
@@ -96,7 +112,7 @@ export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
 function Stack({ keys, selected, onClose }: { keys: string[]; selected: string | null; onClose: () => void }) {
   const places = useQueries({ queries: keys.map((key) => placeQuery(key)) })
   return (
-    <section aria-label="Places at this spot" className="absolute top-3 left-3 flex max-h-[70%] w-72 flex-col rounded-lg border bg-card">
+    <section aria-label="Places at this spot" className="absolute top-14 left-3 flex max-h-[70%] w-72 flex-col rounded-lg border bg-card">
       <header className="flex h-10 shrink-0 items-center justify-between border-b pr-1.5 pl-3 text-sm font-medium">
         {num(keys.length)}{keys.length === MOST && '+'} places at this spot
         <Button variant="ghost" size="icon-xs" aria-label="Close list" onClick={onClose}><XIcon /></Button>

@@ -178,6 +178,7 @@ export interface PlaceFilter {
   lead?: 'yes' | 'no'
   hide_closed: boolean
   hide_kinds?: number[] // see lib/kinds.ts
+  box?: [west: number, south: number, east: number, north: number] // drawn on the map
 }
 
 export interface Overview {

@@ -43,6 +43,9 @@ def test_points_are_compact_and_filtered(client, places):
     assert points() == {"0x1:0x1": (106_810_000, -6_170_000), big: (-179_500_000, 52_250_000)}
     assert list(points(min_rating=5)) == [big]
     assert points(search="nothing like this") == {}
+    assert list(points(box=[106.8, -6.2, 106.9, -6.1])) == ["0x1:0x1"] and points(box=[0, 0, 1, 1]) == {}
+    assert client.post("/api/places/count", json={"box": [106.8, -6.2, 106.9, -6.1]}).json()["count"] == 1
+    assert client.post("/api/places/count", json={"box": [1, 2, 3]}).status_code == 422
 
 
 def test_overview(client, places):

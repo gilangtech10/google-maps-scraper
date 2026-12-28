@@ -48,6 +48,7 @@ export function FilterBar() {
       <RatingFilter f={f} patch={patch} />
       <MoreFilter f={f} patch={patch} />
       <JobFilter f={f} patch={patch} />
+      {f.box && <Button variant="outline" size="sm" className="border-primary/60" aria-label="Remove the area drawn on the map" onClick={() => patch({ box: undefined })}>Area on map<XIcon data-icon="inline-end" /></Button>}
       {active && <Button variant="ghost" size="sm" onClick={() => replace(EMPTY)}><XIcon data-icon="inline-start" />Clear</Button>}
     </div>
   )

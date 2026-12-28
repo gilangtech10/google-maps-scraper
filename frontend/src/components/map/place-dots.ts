@@ -1,6 +1,6 @@
 import type { Map, MapMouseEvent } from 'maplibre-gl'
 import { type DotStyle, EVERYTHING, isShown } from '@/lib/dots'
-import { placesNear, type PointSet } from '@/lib/geo'
+import { type Bounds, placesNear, type PointSet } from '@/lib/geo'
 import { belowLabels, type Ink } from './basemap'
 import { ICON, NamedPlaces } from './named-places'
 import { dotSize, PointsLayer } from './points-layer'
@@ -27,6 +27,7 @@ export class PlaceDots {
   private minZoom: number
   private set?: PointSet
   private style = EVERYTHING
+  private paused = false
 
   constructor(map: Map, ink: Ink, minZoom: number) {
     this.map = map
@@ -50,6 +51,11 @@ export class PlaceDots {
     this.rename()
   }
 
+  /** Leaves the pointer alone while something else, such as drawing an area, needs it. */
+  pause(on: boolean) {
+    this.paused = on
+  }
+
   restyle(style: DotStyle) {
     this.style = style
     this.layer.restyle(style)
@@ -59,7 +65,7 @@ export class PlaceDots {
   /** The place under the pointer: icons and names first, they lie on top. */
   private hit({ point, lngLat }: Pointer): { i: number; named: boolean } | undefined {
     const zoom = this.map.getZoom()
-    if (!this.set || zoom < this.minZoom) return undefined
+    if (this.paused || !this.set || zoom < this.minZoom) return undefined
     const icon = this.named.at(point, this.set)
     if (icon !== undefined) return { i: icon, named: true }
     const [i] = placesNear(this.set, lngLat.lng, lngLat.lat, zoom, REACH, 1, isShown(this.set, this.style))
@@ -79,6 +85,19 @@ export class PlaceDots {
   at(pointer: Pointer): string[] {
     const hit = this.hit(pointer)
     return hit ? this.stack(hit.i) : []
+  }
+
+  /** Every place that is shown inside a box. */
+  within([w, s, e, n]: Bounds): string[] {
+    const { set } = this
+    if (!set) return []
+    const shown = isShown(set, this.style)
+    const keys: string[] = []
+    for (let i = 0; i < set.count; i++) {
+      const [x, y] = set.lngLat(i)
+      if (x >= w && x <= e && y >= s && y <= n && shown(i)) keys.push(set.key(i))
+    }
+    return keys
   }
 
   /** Shows a hand over dots that can be clicked and reports the one the pointer rests on. Returns the clean-up. */
