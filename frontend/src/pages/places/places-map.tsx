@@ -58,18 +58,19 @@ export default function PlacesMap({ filter: all, count, columns }: { filter: Pla
   }, [])
 
   useEffect(() => view?.dots.restyle(style), [view, style])
-  const fitted = useRef(false)
+  const fitted = useRef<string | null>(null) // the filter the view was last fitted to
   const single = useRef(selected !== null)
   const cameFor = useRef(selected) // opened to see this one place: start there instead of showing them all
   useEffect(() => {
     if (!view || !points.data) return
     view.dots.load(points.data)
-    if (points.isPlaceholderData) return
+    const wanted = JSON.stringify(filter)
+    if (points.isPlaceholderData || fitted.current === wanted) return // the same places again, only fresher: leave the view alone
     setStack([])
     const bounds = pointBounds(points.data)
-    if (bounds && (fitted.current || !single.current)) view.map.fitBounds(bounds, { padding: 50, maxZoom: 15, animate: fitted.current })
-    fitted.current = true
-  }, [view, points.data, points.isPlaceholderData])
+    if (bounds && (fitted.current || !single.current)) view.map.fitBounds(bounds, { padding: 50, maxZoom: 15, animate: !!fitted.current })
+    fitted.current = wanted
+  }, [view, points.data, points.isPlaceholderData, filter])
 
   // the selected place, wherever it was picked: here, in the list or in the table
   const place = usePin(view?.map, selected, false)
