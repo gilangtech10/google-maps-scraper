@@ -48,6 +48,12 @@ custom WebGL layer, FastAPI, WebSocket, PostgreSQL and pywebview (WebView2).
 
 ## Run it
 
+The installer holds everything, including PostgreSQL, and needs no administrator rights. Its data stays in your
+Windows profile (`%LOCALAPPDATA%\GoogleMapsScraper`), also when you update or uninstall. To move from a development
+copy, make a backup there and restore it in the installed app.
+
+### From source
+
 Needs Windows, Python, Node.js and PostgreSQL. Developed on Windows 11 with Python 3.14, Node.js 24 and
 PostgreSQL 18.
 
@@ -83,7 +89,7 @@ React UI  <-- HTTP + WebSocket -->  FastAPI  -->  Runner  -->  Engine (8 workers
 | `backend/core/` | Google client, parser, scan engine, schema |
 | `frontend/src/` | React interface |
 | `data/` | Official regions and their outlines ([sources](data/SOURCES.md)) |
-| `scripts/` | Builds the region outlines, sample data and the app icon |
+| `scripts/` | Builds the installer, the region outlines, sample data and the app icon |
 
 ## Performance
 
@@ -118,6 +124,14 @@ cd frontend && npm run dev       # interface on :5173
 
 pytest && ruff check .           # uses its own throw-away database, never contacts Google
 cd frontend && npx vitest run && npx tsc -b
+```
+
+To build the installer (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php); Python and PostgreSQL are copied from
+your own computer):
+
+```bash
+cd frontend && npm run build && cd ..
+python scripts/build_installer.py    # build/GoogleMapsScraper-Setup-<version>.exe
 ```
 
 Region codes and outlines: [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) and

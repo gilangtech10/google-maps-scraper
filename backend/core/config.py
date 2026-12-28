@@ -5,7 +5,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
-ENV_FILE = ROOT / ".env"
+# aplikasi terpasang (ada PostgreSQL bawaan) diganti total saat pembaruan, jadi .env-nya di profil pengguna
+INSTALLED = (ROOT / "pgsql").exists()
+ENV_FILE = (Path(os.environ.get("APPDATA", Path.home())) / "GoogleMapsScraper" if INSTALLED else ROOT) / ".env"
 WILAYAH_CSV = DATA_DIR / "wilayah.csv"
 KATEGORI_SAPU_FILE = DATA_DIR / "kategori_sapu.txt"
 

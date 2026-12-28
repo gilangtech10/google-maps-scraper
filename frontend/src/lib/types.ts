@@ -33,7 +33,7 @@ export interface AppSettings {
 export interface Status {
   phase: Phase
   error: string | null
-  database: { host: string; port: string; name: string; user: string; env_file: string }
+  database: { host: string; port: string; name: string; user: string; env_file: string | null }
   runner: RunnerState
   settings: AppSettings
   version: string

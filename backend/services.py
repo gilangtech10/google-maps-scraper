@@ -8,7 +8,7 @@ from psycopg import sql
 from psycopg_pool import ConnectionPool
 
 from . import demo, market
-from .core import db, wilayah
+from .core import db, embedded, wilayah
 from .core.config import ENV_FILE, db_params, use_demo
 from .exporter import Exporter
 from .hub import Hub
@@ -90,6 +90,7 @@ class Services:
                 return True
             self._phase("starting")
             try:
+                embedded.ensure()
                 self._ensure_database()
                 with db.connect() as conn:
                     db.ensure_schema(conn)
@@ -165,7 +166,7 @@ class Services:
     def database_info(self) -> dict:
         p = db_params()
         return {"host": p["host"], "port": p["port"], "name": p["dbname"], "user": p["user"],
-                "env_file": str(ENV_FILE)}
+                "env_file": None if embedded.in_use() else str(ENV_FILE)}
 
     def close(self) -> None:
         self.runner.stop()

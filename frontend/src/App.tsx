@@ -79,8 +79,12 @@ function Splash({ status }: { status?: Status }) {
           <>
             <h1 className="flex items-center gap-2 text-lg font-semibold"><DatabaseIcon className="size-5" />Can’t reach the database</h1>
             <p className="text-sm text-muted-foreground">
-              Make sure PostgreSQL is running, then check the connection details in{' '}
-              <code className="selectable font-mono text-xs break-all text-foreground">{status.database.env_file}</code>
+              {status.database.env_file ? (
+                <>
+                  Make sure PostgreSQL is running, then check the connection details in{' '}
+                  <code className="selectable font-mono text-xs break-all text-foreground">{status.database.env_file}</code>
+                </>
+              ) : 'The database that comes with the app did not start. Your data is still there. Try again, or restart the computer.'}
             </p>
             <pre className="selectable max-h-32 w-full overflow-auto rounded-md bg-muted p-3 text-left font-mono text-xs whitespace-pre-wrap">
               {status.error}

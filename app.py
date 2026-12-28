@@ -3,6 +3,7 @@
     python app.py           open the desktop window
     python app.py --serve   API only on port 8765, for `npm run dev` in frontend/
     add --demo to either    start with invented data in a database of its own
+    python app.py --stop-database   used by the installer before it replaces files
 """
 
 import ctypes
@@ -13,6 +14,7 @@ import socket
 import sys
 import threading
 import time
+import winreg
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -118,11 +120,36 @@ class Desktop:
         if self.server is not None and self.thread is not None:
             self.server.should_exit = True
             self.thread.join(20)
+        stop_database()
+
+
+def stop_database() -> None:
+    from backend.core import embedded
+    if embedded.in_use():
+        embedded.stop()
+
+
+def has_webview() -> bool:
+    """Windows 11 always has the WebView2 runtime; an old Windows 10 may not."""
+    client = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    places = ((winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\WOW6432Node\{client}"), (winreg.HKEY_CURRENT_USER, rf"Software\{client}"))
+    for root, path in places:
+        try:
+            with winreg.OpenKey(root, path) as key:
+                if winreg.QueryValueEx(key, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def main() -> int:
     if not (ROOT / "frontend/dist/index.html").exists():
         message("The interface has not been built yet.\n\nRun: cd frontend && npm install && npm run build")
+        return 1
+    if not has_webview():
+        message("This app needs Microsoft Edge WebView2, a free part of Windows that is missing here.\n\n"
+                "Get it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and open the app again.")
         return 1
     if already_running():
         message("Google Maps Scraper is already open.")
@@ -144,7 +171,9 @@ def main() -> int:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING)
-    if "--serve" in sys.argv:
+    if "--stop-database" in sys.argv:
+        stop_database()
+    elif "--serve" in sys.argv:
         serve_dev()
     else:
         code = main()
