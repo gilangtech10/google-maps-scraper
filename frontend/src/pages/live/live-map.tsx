@@ -1,16 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
 import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { placesAt } from '@/components/map/place-dots'
-import { PointsLayer } from '@/components/map/points-layer'
+import { PlaceDots } from '@/components/map/place-dots'
 import { addRegions, setRegions, trackHover } from '@/components/map/region-layers'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
-import { boundsOf, type PointSet, project, toGeoJson } from '@/lib/geo'
+import { EVERYTHING } from '@/lib/dots'
+import { boundsOf, project, toGeoJson } from '@/lib/geo'
 import { plural } from '@/lib/format'
 import type { JobArea, QueryEvent } from '@/lib/types'
 import { useLive } from '@/store/live'
@@ -21,10 +20,11 @@ const STATE = { pending: 0, running: 1, saturated: 2, completed: 2 }
 export default function LiveMap({ jobId, areas, selected, onPick }: {
   jobId: number; areas: JobArea[] | undefined; selected: string | null; onPick: (keys: string[]) => void
 }) {
-  const [view, setView] = useState<(MapView & { points: PointsLayer }) | null>(null)
+  const [view, setView] = useState<(MapView & { dots: PlaceDots }) | null>(null)
+  const [style, setStyle] = useState(EVERYTHING)
   const [hovered, setHovered] = useState<string | null>(null)
   const shapes = useQuery({ queryKey: ['job-shapes', jobId], queryFn: () => api.jobShapes(jobId), staleTime: Infinity }).data
-  const known = useRef<{ set?: PointSet; stale: boolean }>({ stale: true }) // which dot is which place
+  const stale = useRef(true) // there are dots of which the place is not known yet
   const bounds = useMemo(() => shapes && boundsOf(shapes), [shapes])
 
   const onReady = useCallback(({ map, ink }: MapView) => {
@@ -33,22 +33,21 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
       color: ['case', ['==', state, 1], ink.orange, ink.green] as never,
       opacity: ['match', state, 1, 0.22, 2, 0.16, 0] as never,
     }, false)
-    const points = new PointsLayer('places', ink)
-    map.addLayer(points, belowLabels(map))
+    const dots = new PlaceDots(map, ink, 0)
     const stopHover = trackHover(map, setHovered)
     map.on('click', async (e) => {
-      if (known.current.stale) {
+      if (stale.current) {
         // new dots arrive without their identity: ask for it only when somebody wants to know
-        known.current.stale = false
-        const set = await api.points({ job_id: jobId, hide_closed: false }).catch(() => undefined)
-        known.current = set ? { ...known.current, set } : { ...known.current, stale: true }
+        stale.current = false
+        await api.points({ job_id: jobId, hide_closed: false }).then((set) => dots.identify(set), () => { stale.current = true })
       }
-      if (known.current.set) onPick(placesAt(known.current.set, e.lngLat.lng, e.lngLat.lat, map.getZoom()))
+      onPick(dots.at(e.lngLat))
     })
-    setView({ map, ink, points })
+    setView({ map, ink, dots })
     return () => { stopHover(); setView(null) }
   }, [jobId, onPick])
   usePin(view?.map, selected)
+  useEffect(() => view?.dots.restyle(style), [view, style])
 
   useEffect(() => {
     if (view && shapes) setRegions(view.map, toGeoJson(shapes))
@@ -66,13 +65,13 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
     const waiting: [Float32Array, number[]][] = []
     let loaded = false
     api.points({ job_id: jobId, hide_closed: false }).then((set) => {
-      if (alive) known.current = { set, stale: waiting.length > 0 }
-      return set
-    }, () => ({ positions: new Float32Array(0), kinds: [] })).then(({ positions, kinds }) => {
       if (!alive) return
-      view.points.set(positions, kinds)
+      stale.current = waiting.length > 0
+      view.dots.load(set)
+    }, () => {}).then(() => {
+      if (!alive) return
       loaded = true
-      waiting.forEach((w) => view.points.add(...w))
+      waiting.forEach((w) => view.dots.layer.add(...w))
     })
     const stop = useLive.subscribe(({ queries }) => {
       const fresh = queries.slice(last ? queries.lastIndexOf(last) + 1 : 0)
@@ -80,11 +79,11 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
       last = fresh.at(-1)
       const found = fresh.flatMap((q) => q.points)
       if (!found.length) return
-      known.current.stale = true
+      stale.current = true
       const positions = new Float32Array(found.length * 4)
       found.forEach(([lng, lat], i) => project(lng, lat, positions, i * 4))
       const kinds = found.map(([, , kind]) => kind)
-      if (loaded) view.points.add(positions, kinds)
+      if (loaded) view.dots.layer.add(positions, kinds)
       else waiting.push([positions, kinds])
     })
     return () => { alive = false; stop() }
@@ -94,8 +93,8 @@ export default function LiveMap({ jobId, areas, selected, onPick }: {
   if (!bounds) return <div className="flex-1 p-5"><Skeleton className="h-full" /></div>
   return (
     <MapCanvas label="Map of the villages in this job" bounds={bounds} onReady={onReady}>
-      <HoverCard map={view?.map} latest={() => known.current.set} minZoom={0} />
-      <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend /></div>
+      <HoverCard dots={view?.dots} />
+      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend style={style} onChange={setStyle} /></div>
       {area && (
         <div className="pointer-events-none absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">
           <div className="font-medium">{area.name}</div>

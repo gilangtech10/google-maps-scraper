@@ -12,7 +12,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useJobs } from '@/hooks/queries'
+import { toggleFamily } from '@/lib/dots'
 import { dec, num, regionLabel } from '@/lib/format'
+import { FAMILIES } from '@/lib/kinds'
+import { useResolvedTheme } from '@/lib/theme'
 import type { PlaceFilter } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { EMPTY, useFilters } from '@/store/filters'
@@ -41,6 +44,7 @@ export function FilterBar() {
       </InputGroup>
       <RegionFilter f={f} patch={patch} />
       <CategoryFilter f={f} patch={patch} />
+      <KindFilter f={f} patch={patch} />
       <RatingFilter f={f} patch={patch} />
       <MoreFilter f={f} patch={patch} />
       <JobFilter f={f} patch={patch} />
@@ -91,6 +95,28 @@ export function CategoryFilter({ f, patch }: Props) {
           onPick={(category) => { patch({ category }); setOpen(false) }} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** The same switches as the legend on the map, so the table can use them too. */
+function KindFilter({ f, patch }: Props) {
+  const theme = useResolvedTheme()
+  const hide = f.hide_kinds ?? []
+  const on = FAMILIES.filter((g) => !g.kinds.every((k) => hide.includes(k)))
+  const label = on.length === FAMILIES.length ? 'Kind' : on.map((g) => g.label).join(', ') || 'No kind'
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Trigger label={label} active={hide.length > 0} /></DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        <DropdownMenuGroup>
+          {FAMILIES.map((g) => (
+            <DropdownMenuCheckboxItem key={g.label} checked={on.includes(g)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => patch({ hide_kinds: toggleFamily(hide, g.kinds) })}>
+              <span className="size-2.5 rounded-full" style={{ background: g[theme] }} />{g.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -120,7 +120,7 @@ export function decodePoints(buffer: ArrayBuffer): PointSet {
 }
 
 /** Every place within `radius` pixels of a point, nearest first. Fast enough to scan a million on each click. */
-export function placesNear(set: PointSet, lng: number, lat: number, zoom: number, radius: number, limit = 40): number[] {
+export function placesNear(set: PointSet, lng: number, lat: number, zoom: number, radius: number, limit = 40, shown?: (i: number) => boolean): number[] {
   const at = new Float32Array(4)
   project(lng, lat, at, 0)
   const reach = radius / (512 * 2 ** zoom)
@@ -131,7 +131,7 @@ export function placesNear(set: PointSet, lng: number, lat: number, zoom: number
     if (dx > reach || dx < -reach) continue
     const dy = p[4 * i + 1] - at[1] + (p[4 * i + 3] - at[3])
     const d = dx * dx + dy * dy
-    if (d <= reach * reach) hits.push([d, i])
+    if (d <= reach * reach && (!shown || shown(i))) hits.push([d, i])
   }
   return hits.sort((a, b) => a[0] - b[0]).slice(0, limit).map(([, i]) => i)
 }

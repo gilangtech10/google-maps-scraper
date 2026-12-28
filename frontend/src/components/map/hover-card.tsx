@@ -1,30 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
 import { GlobeIcon, GlobeOffIcon, MailIcon, PhoneIcon, StarIcon, TargetIcon } from 'lucide-react'
-import type { Map } from 'maplibre-gl'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { placeQuery } from '@/hooks/queries'
 import { dec, num } from '@/lib/format'
-import type { PointSet } from '@/lib/geo'
 import { openNow } from '@/lib/hours'
 import { KIND_ICONS, kindColours } from '@/lib/kinds'
 import { STAGES } from '@/lib/leads'
 import { useResolvedTheme } from '@/lib/theme'
 import type { PlaceDetail } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { type Hovered, MOST, trackDots } from './place-dots'
+import { type Hovered, MOST, type PlaceDots } from './place-dots'
 
 const WIDTH = 264
 const EDGE = 8 // room kept to the sides of the map
 
 /** Follows the pointer over the dots and says what each one is. Only shows what is already stored, so it never asks Google anything new. */
-export function HoverCard({ map, latest, minZoom }: { map: Map | undefined; latest: () => PointSet | undefined; minZoom: number }) {
+export function HoverCard({ dots }: { dots: PlaceDots | undefined }) {
   const [dot, setDot] = useState<Hovered | null>(null)
-  const points = useRef(latest)
-  useEffect(() => { points.current = latest })
-  useEffect(() => map && trackDots(map, () => points.current(), minZoom, setDot), [map, minZoom])
+  useEffect(() => dots?.track(setDot), [dots])
   const place = useQuery({ ...placeQuery(dot?.key ?? ''), enabled: !!dot }).data
-  if (!map || !dot || place?.key !== dot.key) return null
-  const { clientWidth, clientHeight } = map.getContainer()
+  if (!dots || !dot || place?.key !== dot.key) return null
+  const { clientWidth, clientHeight } = dots.map.getContainer()
   // grows away from the dot, towards the roomier half of the map
   const vertical = dot.y > clientHeight / 2 ? { bottom: clientHeight - dot.y + dot.gap } : { top: dot.y + dot.gap }
   return (

@@ -119,6 +119,7 @@ describe('filters', () => {
   it('clears narrower regions and empty values', () => {
     const f = applyPatch({ hide_closed: true, city: 'A', district: 'B', village: 'C', search: 'x' }, { city: 'Z', search: '' })
     expect(f).toEqual({ hide_closed: true, city: 'Z' })
+    expect(applyPatch({ hide_closed: true, hide_kinds: [1] }, { hide_kinds: [] })).toEqual({ hide_closed: true })
   })
   it('keeps hide_closed when it is off', () => {
     expect(applyPatch({ hide_closed: true }, { hide_closed: false })).toEqual({ hide_closed: false })

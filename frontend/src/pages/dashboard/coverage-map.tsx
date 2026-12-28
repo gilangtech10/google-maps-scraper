@@ -3,18 +3,17 @@ import { ExpandIcon, ZoomOutIcon } from 'lucide-react'
 import type { PointLike } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { belowLabels } from '@/components/map/basemap'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
 import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { placesAt } from '@/components/map/place-dots'
-import { PointsLayer } from '@/components/map/points-layer'
+import { PlaceDots } from '@/components/map/place-dots'
 import { addRegions, setRegions } from '@/components/map/region-layers'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api } from '@/lib/api'
-import { boundsOf, INDONESIA, type PointSet, type Shape, toGeoJson } from '@/lib/geo'
+import { EVERYTHING } from '@/lib/dots'
+import { boundsOf, INDONESIA, type Shape, toGeoJson } from '@/lib/geo'
 import { compact, num, plural } from '@/lib/format'
 import { EMPTY, useFilters } from '@/store/filters'
 
@@ -30,7 +29,8 @@ const oneDigit = (n: number) => { const unit = 10 ** Math.floor(Math.log10(n)); 
 /** A circle per city, its area matching the number of places collected. Zoomed in, every place is a dot that can be clicked. */
 export default function CoverageMap({ selected, onPick }: { selected: string | null; onPick: (keys: string[]) => void }) {
   const navigate = useNavigate()
-  const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
+  const [view, setView] = useState<(MapView & { dots: PlaceDots }) | null>(null)
+  const [style, setStyle] = useState(EVERYTHING)
   const [hovered, setHovered] = useState<string | null>(null)
   const [zoom, setZoom] = useState({ dots: false, wanted: false }) // wanted: stays on, so the dots are fetched only once
   const shapes = useQuery({ queryKey: ['region-shapes', 'all-cities'], queryFn: ({ signal }) => api.shapes({ level: 1 }, signal), staleTime: 60_000 }).data
@@ -39,14 +39,13 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
   const points = useQuery({
     queryKey: ['place-points', EMPTY], queryFn: ({ signal }) => api.points(EMPTY, signal), enabled: zoom.wanted, structuralSharing: false, gcTime: 60_000,
   })
-  const latest = useRef<{ points?: PointSet; cities: Map<string, Shape> }>({ cities: new Map() })
-  useEffect(() => { latest.current = { points: points.data, cities: byCode } }, [points.data, byCode])
+  const cities = useRef(byCode)
+  useEffect(() => { cities.current = byCode }, [byCode])
 
   const onReady = useCallback(({ map, ink }: MapView) => {
     addRegions(map, ink, { color: ink.green, opacity: 0 }, false)
     map.setPaintProperty('region-line', 'line-opacity', 0.3)
-    const layer = new PointsLayer('places', ink)
-    map.addLayer(layer, belowLabels(map))
+    const dots = new PlaceDots(map, ink, CLOSE)
     map.setLayerZoomRange('places', DOTS, 24)
     const fade = (from: number) => ['interpolate', ['linear'], ['zoom'], DOTS, from, CLOSE, 0] as never
     map.addLayer({
@@ -79,18 +78,15 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
     map.on('zoom', zoomed)
     zoomed()
     map.on('click', (e) => {
-      if (map.getZoom() >= CLOSE) {
-        const set = latest.current.points
-        return onPick(set ? placesAt(set, e.lngLat.lng, e.lngLat.lat, map.getZoom()) : [])
-      }
+      if (map.getZoom() >= CLOSE) return onPick(dots.at(e.lngLat))
       const code = cityAt(e.point)
-      const city = code && latest.current.cities.get(code)
+      const city = code && cities.current.get(code)
       // the mainland only: far-off islands would put the middle of the map in the sea
       const main = city && [...city.rings].sort((a, b) => b[0].length - a[0].length).slice(0, 1)
       const camera = main && map.cameraForBounds(boundsOf([{ ...city, rings: main }])!, { padding: 30 })
       if (camera) map.easeTo({ center: camera.center, zoom: Math.max(CLOSE + 0.5, camera.zoom ?? 0), duration: 900 })
     })
-    setView({ map, ink, layer })
+    setView({ map, ink, dots })
     return () => setView(null)
   }, [onPick])
 
@@ -100,8 +96,9 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
     view.map.setPaintProperty('amount', 'circle-radius', ['max', 2, ['*', BIGGEST, ['sqrt', ['/', ['get', 'places'], most]]]] as never)
   }, [view, shapes, most])
   useEffect(() => {
-    if (view && points.data) view.layer.set(points.data.positions, points.data.kinds)
+    if (view && points.data) view.dots.load(points.data)
   }, [view, points.data])
+  useEffect(() => view?.dots.restyle(style), [view, style])
   usePin(view?.map, selected)
 
   const city: Shape | undefined = hovered ? byCode.get(hovered) : undefined
@@ -118,7 +115,7 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
           <ExpandIcon data-icon="inline-start" />Full map
         </Button>
       </div>
-      <HoverCard map={view?.map} latest={() => latest.current.points} minZoom={CLOSE} />
+      <HoverCard dots={view?.dots} />
       <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2 text-xs text-muted-foreground">
         {city && (
           <div className="flex min-w-36 flex-col text-sm">
@@ -128,7 +125,7 @@ export default function CoverageMap({ selected, onPick }: { selected: string | n
           </div>
         )}
         {city && zoom.dots && <div className="my-2 border-t" />}
-        {zoom.dots ? <KindLegend /> : !city && (
+        {zoom.dots ? <KindLegend style={style} onChange={setStyle} /> : !city && (
           <div className="flex items-center gap-2">
             Places per city
             {[oneDigit(most / 20), most].map((n) => (

@@ -1,4 +1,5 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map } from 'maplibre-gl'
+import { type DotStyle, EVERYTHING, groupOf } from '@/lib/dots'
 import { KIND_ICONS } from '@/lib/kinds'
 import type { Ink } from './basemap'
 
@@ -6,18 +7,24 @@ const VERTEX = `#version 300 es
 in vec4 a_pos;
 in float a_born;
 in float a_kind;
+in float a_group;
 uniform mat4 u_matrix;
 uniform vec4 u_centre;
-uniform vec3 u_color, u_kinds[8];
+uniform vec3 u_color, u_groups[4];
 uniform float u_size, u_now, u_detail;
 out float v_fresh;
 out float v_size;
 out vec3 v_color;
 flat out float v_kind;
 void main() {
+  if (a_group > 3.5) { // hidden
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
   v_fresh = clamp(1.0 - (u_now - a_born) / 2.5, 0.0, 1.0);
   v_size = u_size * (1.0 + 2.2 * v_fresh * v_fresh);
-  v_color = mix(u_color, u_kinds[int(a_kind)], u_detail);
+  v_color = mix(u_color, u_groups[int(a_group)], u_detail);
   v_kind = a_kind;
   vec2 offset = (a_pos.xy - u_centre.xy) + (a_pos.zw - u_centre.zw);
   gl_Position = u_matrix * vec4(offset, 0.0, 1.0);
@@ -86,6 +93,8 @@ export class PointsLayer implements CustomLayerInterface {
   private positions: Float32Array<ArrayBufferLike> = new Float32Array(0)
   private born = new Float32Array(0)
   private kinds = new Float32Array(0)
+  private groups = new Float32Array(0)
+  private style = EVERYTHING
   private icons?: WebGLTexture
   private count = 0
   private step = 0
@@ -101,7 +110,7 @@ export class PointsLayer implements CustomLayerInterface {
     this.color = rgb(ink.green)
     this.fresh = rgb(ink.orange)
     this.edge = rgb(ink.halo)
-    this.palette = ink.kinds.flatMap(rgb)
+    this.palette = ink.groups.flatMap(rgb)
   }
 
   set(positions: Float32Array, kinds: ArrayLike<number>) {
@@ -109,27 +118,44 @@ export class PointsLayer implements CustomLayerInterface {
     this.count = positions.length / 4
     this.kinds = Float32Array.from(kinds)
     this.born = new Float32Array(this.count).fill(LONG_AGO)
+    this.groups = new Float32Array(this.count)
+    this.group(0)
     this.dirty = true
     this.map?.triggerRepaint()
+  }
+
+  restyle(style: DotStyle) {
+    this.style = style
+    this.group(0)
+    this.dirty = true
+    this.map?.triggerRepaint()
+  }
+
+  private group(from: number) {
+    for (let i = from; i < this.count; i++) this.groups[i] = groupOf(this.kinds[i], this.style)
   }
 
   add(positions: Float32Array, kinds: ArrayLike<number>) {
     const total = this.count + positions.length / 4
     if (total * 4 > this.positions.length) {
       const room = Math.max(1024, total * 2)
-      const [p, b, k] = [new Float32Array(room * 4), new Float32Array(room), new Float32Array(room)]
+      const [p, b, k, g] = [new Float32Array(room * 4), new Float32Array(room), new Float32Array(room), new Float32Array(room)]
       p.set(this.positions.subarray(0, this.count * 4))
       b.set(this.born.subarray(0, this.count))
       k.set(this.kinds.subarray(0, this.count))
+      g.set(this.groups.subarray(0, this.count))
       this.positions = p
       this.born = b
       this.kinds = k
+      this.groups = g
     }
     this.positions.set(positions, this.count * 4)
     this.kinds.set(kinds, this.count)
     this.newest = calm.matches ? LONG_AGO : performance.now() / 1000
     this.born.fill(this.newest, this.count, total)
+    const from = this.count
     this.count = total
+    this.group(from)
     this.dirty = true
     this.map?.triggerRepaint()
   }
@@ -147,9 +173,9 @@ export class PointsLayer implements CustomLayerInterface {
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'Shader error')
     this.program = program
-    for (const name of ['u_matrix', 'u_centre', 'u_size', 'u_now', 'u_color', 'u_fresh', 'u_alpha', 'u_kinds', 'u_detail', 'u_edge', 'u_ring', 'u_icon', 'u_icons']) this.uniform[name] = gl.getUniformLocation(program, name)
+    for (const name of ['u_matrix', 'u_centre', 'u_size', 'u_now', 'u_color', 'u_fresh', 'u_alpha', 'u_groups', 'u_detail', 'u_edge', 'u_ring', 'u_icon', 'u_icons']) this.uniform[name] = gl.getUniformLocation(program, name)
     this.vao = gl.createVertexArray()
-    this.buffers = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer()]
+    this.buffers = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer(), gl.createBuffer()]
     this.icons = undefined
     this.step = 0
     this.dirty = true
@@ -162,7 +188,7 @@ export class PointsLayer implements CustomLayerInterface {
   private stride(gl: WebGL2RenderingContext, step: number) {
     if (step === this.step) return
     this.step = step
-    for (const [i, name, size] of [[0, 'a_pos', 4], [1, 'a_born', 1], [2, 'a_kind', 1]] as const) {
+    for (const [i, name, size] of [[0, 'a_pos', 4], [1, 'a_born', 1], [2, 'a_kind', 1], [3, 'a_group', 1]] as const) {
       const at = gl.getAttribLocation(this.program!, name)
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[i])
       gl.enableVertexAttribArray(at)
@@ -194,7 +220,7 @@ export class PointsLayer implements CustomLayerInterface {
   render(gl: WebGL2RenderingContext, { defaultProjectionData }: CustomRenderMethodInput) {
     if (!this.map || !this.program || !this.count) return
     if (this.dirty) {
-      for (const [i, data] of [this.positions.subarray(0, this.count * 4), this.born.subarray(0, this.count), this.kinds.subarray(0, this.count)].entries()) {
+      for (const [i, data] of [this.positions.subarray(0, this.count * 4), this.born.subarray(0, this.count), this.kinds.subarray(0, this.count), this.groups.subarray(0, this.count)].entries()) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[i])
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW)
       }
@@ -222,7 +248,7 @@ export class PointsLayer implements CustomLayerInterface {
     gl.uniform1f(this.uniform.u_ring, devicePixelRatio * between(zoom, 11, 0, 14, 1.5))
     gl.uniform1f(this.uniform.u_icon, between(size, 14, 0, 19, 1))
     gl.uniform1f(this.uniform.u_detail, between(zoom, 9, 0, 11.5, 1))
-    gl.uniform3fv(this.uniform.u_kinds, this.palette)
+    gl.uniform3fv(this.uniform.u_groups, this.palette)
     gl.uniform3fv(this.uniform.u_edge, this.edge)
     gl.uniform1f(this.uniform.u_now, now)
     gl.uniform3fv(this.uniform.u_color, this.color)

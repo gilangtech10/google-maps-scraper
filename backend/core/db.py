@@ -7,7 +7,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .config import KATEGORI_SAPU_FILE, WILAYAH_CSV, db_params
-from .kinds import kind_of
+from .kinds import OTHER, kind_of
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS places (
@@ -520,6 +520,9 @@ def build_filter(f: dict) -> tuple[str, list]:
     if f.get("kategori"):
         where.append("place_key IN (SELECT place_key FROM place_categories WHERE kategori = %s)")
         params.append(f["kategori"])
+    if f.get("bukan_kategori"):
+        where.append("coalesce(kategori_utama, '') <> ALL(%s::text[])")
+        params.append(f["bukan_kategori"])
     if f.get("cari"):
         where.append(f"{SEARCH_EXPR} ILIKE %s")
         params.append(f"%{f['cari']}%")
@@ -554,15 +557,34 @@ def build_filter(f: dict) -> tuple[str, list]:
     return (" WHERE " + " AND ".join(where)) if where else "", params
 
 
+def category_names(conn) -> list[str]:
+    """Semua kategori utama. Melompat dari satu nilai ke nilai berikutnya lewat indeks: ±30 ms berapa pun jumlah barisnya."""
+    return [r[0] for r in conn.execute("""
+        WITH RECURSIVE k AS (
+            (SELECT kategori_utama AS nama FROM places WHERE kategori_utama IS NOT NULL ORDER BY 1 LIMIT 1)
+            UNION ALL
+            SELECT (SELECT kategori_utama FROM places WHERE kategori_utama > k.nama ORDER BY 1 LIMIT 1)
+            FROM k WHERE k.nama IS NOT NULL)
+        SELECT nama FROM k WHERE nama IS NOT NULL""")]
+
+
+def _where(conn, f: dict) -> tuple[str, list]:
+    """build_filter, dengan jenis usaha yang disembunyikan diterjemahkan ke nama kategorinya."""
+    hidden = f.get("sembunyikan_jenis")
+    if hidden:
+        f = {**f, "bukan_kategori": [n for n in category_names(conn) if kind_of(n) in hidden] + [""] * (OTHER in hidden)}
+    return build_filter(f)
+
+
 def count_places(conn, f: dict) -> int:
-    w, p = build_filter(f)
+    w, p = _where(conn, f)
     return conn.execute(f"SELECT count(*) FROM places{w}", p).fetchone()[0]
 
 
 def fetch_places(conn, f: dict, order: str, desc: bool, limit: int, offset: int,
                  columns: list[str] | None = None) -> list[tuple]:
     order = order if order in DATA_LABELS else "first_seen"
-    w, p = build_filter(f)
+    w, p = _where(conn, f)
     cols = ", ".join(col_sql(c) for c in columns or [c for c, _ in DATA_COLUMNS])
     sql = (f"SELECT place_key, {cols} FROM places{w} ORDER BY {order_sql(order)} "
            f"{'DESC' if desc else 'ASC'} NULLS LAST, place_key LIMIT %s OFFSET %s")
@@ -596,7 +618,7 @@ def iter_export(conn, f: dict, cols: list[str], order: str = "kategori_utama", d
     """Baris pertama = judul kolom; urutan & isi kolom sesuai yang dipilih pengguna."""
     cols = [c for c in cols if c in DATA_LABELS] or [c for c, _ in DATA_COLUMNS]
     order = order if order in DATA_LABELS else "kategori_utama"
-    w, p = build_filter(f)
+    w, p = _where(conn, f)
     yield [DATA_LABELS[c] for c in cols]
     with conn.transaction(), conn.cursor(name=f"export_{datetime.now():%H%M%S%f}") as cur:
         cur.itersize = 2000
@@ -669,8 +691,8 @@ def map_points(conn, f: dict) -> tuple[bytes, bytes, bytes]:
     Koordinat = int4 big-endian (bujur, lintang) x 1.000.000; kunci = dua bilangan 64-bit
     dari place_key "0x...:0x..."; jenis = satu byte per tempat (lihat kinds.py).
     """
-    w, p = build_filter(f)
-    names = [r[0] for r in conn.execute("SELECT DISTINCT kategori_utama FROM places WHERE kategori_utama IS NOT NULL")]
+    w, p = _where(conn, f)
+    names = category_names(conn)
     key = "decode(" + " || ".join(f"lpad(substr(split_part(place_key, ':', {i}), 3), 16, '0')" for i in (1, 2)) + ", 'hex')"
     with conn.transaction():
         # tanpa ini planner menyortir seluruh tabel demi mencocokkan kategori: 2x lebih lambat

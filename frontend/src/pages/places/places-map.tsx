@@ -1,25 +1,29 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { XIcon } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { belowLabels } from '@/components/map/basemap'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapCanvas, type MapView } from '@/components/map/map-canvas'
 import { HoverCard } from '@/components/map/hover-card'
 import { KindLegend } from '@/components/map/kind-legend'
 import { usePin } from '@/components/map/pin'
-import { MOST, placesAt } from '@/components/map/place-dots'
-import { PointsLayer } from '@/components/map/points-layer'
+import { MOST, PlaceDots } from '@/components/map/place-dots'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { placeQuery } from '@/hooks/queries'
 import { api } from '@/lib/api'
-import { pointBounds, type PointSet } from '@/lib/geo'
+import { pointBounds } from '@/lib/geo'
 import { num } from '@/lib/format'
 import type { PlaceFilter } from '@/lib/types'
 import { useFilters } from '@/store/filters'
 
+const NONE: number[] = []
+
 /** Every place that matches the filters, on the map. Shares its filters and detail panel with the table. */
-export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
-  const [view, setView] = useState<(MapView & { layer: PointsLayer }) | null>(null)
+export default function PlacesMap({ filter: all }: { filter: PlaceFilter }) {
+  const [view, setView] = useState<(MapView & { dots: PlaceDots }) | null>(null)
+  // what the legend hides is hidden right here, without loading the places again
+  const hide = useFilters((s) => s.filter.hide_kinds) ?? NONE
+  const style = useMemo(() => ({ hide }), [hide])
+  const filter = useMemo(() => ({ ...all, hide_kinds: undefined }), [all])
   const [stack, setStack] = useState<string[]>([])
   const selected = useFilters((s) => s.selected)
   const points = useQuery({
@@ -29,29 +33,25 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
     structuralSharing: false,
     gcTime: 60_000,
   })
-  const latest = useRef<PointSet | undefined>(undefined)
 
   const onReady = useCallback(({ map, ink }: MapView) => {
-    const layer = new PointsLayer('places', ink)
-    map.addLayer(layer, belowLabels(map))
+    const dots = new PlaceDots(map, ink, 0)
     map.on('click', (e) => {
-      const set = latest.current
-      if (!set) return
-      const keys = placesAt(set, e.lngLat.lng, e.lngLat.lat, map.getZoom())
+      const keys = dots.at(e.lngLat)
       setStack(keys.length > 1 ? keys : [])
       useFilters.getState().select(keys.length === 1 ? keys[0] : null)
     })
-    setView({ map, ink, layer })
+    setView({ map, ink, dots })
     return () => setView(null)
   }, [])
 
+  useEffect(() => view?.dots.restyle(style), [view, style])
   const fitted = useRef(false)
   const single = useRef(selected !== null)
   const cameFor = useRef(selected) // opened to see this one place: start there instead of showing them all
   useEffect(() => {
-    latest.current = points.data
     if (!view || !points.data) return
-    view.layer.set(points.data.positions, points.data.kinds)
+    view.dots.load(points.data)
     if (points.isPlaceholderData) return
     setStack([])
     const bounds = pointBounds(points.data)
@@ -78,8 +78,8 @@ export default function PlacesMap({ filter }: { filter: PlaceFilter }) {
       {points.data?.count === 0 && !points.isFetching && (
         <div className="absolute top-3 left-3 rounded-lg border bg-card/95 px-3 py-2 text-sm">No places match these filters.</div>
       )}
-      <div className="pointer-events-none absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend /></div>
-      <HoverCard map={view?.map} latest={() => latest.current} minZoom={9} />
+      <div className="absolute right-3 bottom-8 rounded-lg border bg-card/95 px-3 py-2"><KindLegend style={style} onChange={(s) => useFilters.getState().patch({ hide_kinds: s.hide })} /></div>
+      <HoverCard dots={view?.dots} />
       {stack.length > 0 && <Stack keys={stack} selected={selected} onClose={() => setStack([])} />}
     </MapCanvas>
   )

@@ -23,7 +23,7 @@ export function applyPatch(filter: PlaceFilter, patch: Partial<PlaceFilter>): Pl
   const changed = LEVELS.findIndex((l) => l in patch)
   if (changed >= 0) for (const l of LEVELS.slice(changed + 1)) if (!(l in patch)) delete next[l]
   for (const k of Object.keys(next) as (keyof PlaceFilter)[]) {
-    if (k !== 'hide_closed' && (next[k] === undefined || next[k] === '' || next[k] === false || next[k] === 0)) delete next[k]
+    if (k !== 'hide_closed' && (next[k] === undefined || next[k] === '' || next[k] === false || next[k] === 0 || (Array.isArray(next[k]) && !next[k].length))) delete next[k]
   }
   return next
 }

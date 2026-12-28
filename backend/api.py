@@ -7,7 +7,7 @@ from array import array
 from datetime import date, datetime
 from datetime import time as clock
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from psycopg.types.json import Jsonb
@@ -66,6 +66,7 @@ class PlaceFilter(BaseModel):
     reachable: bool = False
     lead: Literal["yes", "no"] | None = None
     hide_closed: bool = True
+    hide_kinds: list[Annotated[int, Field(ge=0, le=7)]] = Field([], max_length=8)     # see core/kinds.py
 
     def to_db(self) -> dict:
         f = {"cari": (self.search or "").strip(), "job_id": self.job_id, "provinsi": self.province,
@@ -73,7 +74,8 @@ class PlaceFilter(BaseModel):
              "rating_min": self.min_rating, "ulasan_min": self.min_reviews, "ada_telepon": self.has_phone,
              "ada_email": self.has_email, "ada_website": self.website == "yes",
              "tanpa_website": self.website == "no", "belum_diklaim": self.unclaimed,
-             "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead]}
+             "bisa_dihubungi": self.reachable, "lead": self.lead and {"yes": "ya", "no": "tidak"}[self.lead],
+             "sembunyikan_jenis": self.hide_kinds}
         return {**{k: v for k, v in f.items() if v}, "sembunyikan_tutup": self.hide_closed}
 
 

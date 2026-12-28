@@ -125,3 +125,19 @@ def test_every_point_carries_its_kind(client, services, places):
         coords, keys, found = db.map_points(conn, {"cari": "Place"})
     by_key = {int.from_bytes(keys[16 * i:16 * i + 8]): found[i] for i in range(3)}
     assert by_key == {1: kinds.FOOD, 2: kinds.STAY, 3: kinds.OTHER} and len(coords) == 24
+
+
+def test_kinds_can_be_hidden_everywhere(client, places):
+    places([make_place(1), make_place(2, kategori_utama="Hotel", kategori=["Hotel"]),
+            make_place(3, kategori_utama=None, kategori=[])])
+
+    def left(*hidden):
+        f = {"hide_kinds": list(hidden)}
+        rows = client.post("/api/places/query", json={"filter": f, "order": "name", "desc": False}).json()["rows"]
+        assert client.post("/api/places/count", json=f).json()["count"] == len(rows)
+        return [r["name"] for r in rows]
+
+    assert left() == ["Place 1", "Place 2", "Place 3"]
+    assert left(kinds.STAY) == ["Place 1", "Place 3"]
+    assert left(kinds.OTHER, kinds.FOOD) == ["Place 2"]
+    assert client.post("/api/places/count", json={"hide_kinds": [9]}).status_code == 422

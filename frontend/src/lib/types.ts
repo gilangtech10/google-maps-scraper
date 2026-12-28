@@ -176,6 +176,7 @@ export interface PlaceFilter {
   reachable?: boolean
   lead?: 'yes' | 'no'
   hide_closed: boolean
+  hide_kinds?: number[] // see lib/kinds.ts
 }
 
 export interface Overview {
